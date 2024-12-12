@@ -1,0 +1,4 @@
+"0","#| echo: FALSE"
+"0","#| warning: FALSE"
+"0",""
+"0","source(here::here(""scripts"",""paths_and_packages.R""))"
