@@ -14,7 +14,6 @@ nb_topics <-  50
 #### exploring gamma and beta distribution ####
 
 label_topic <- labelTopics(structured_topic_model, n = 10) 
-sage_label_topics <- sageLabels(structured_topic_model)
 
 meta <- corpus_in_stm$meta %>% 
   mutate(document = row_number()) %>% 
@@ -42,7 +41,6 @@ beta <- tidy(structured_topic_model, matrix = "beta")
 
 frex <- tidy(structured_topic_model, matrix = "frex")
 
-
 saveRDS(gamma, here(intermediate_data_path, "gamma.rds"))
 saveRDS(beta, here(intermediate_data_path, "beta.rds"))
 saveRDS(frex, here(intermediate_data_path, "frex.rds"))
@@ -52,16 +50,16 @@ saveRDS(frex, here(intermediate_data_path, "frex.rds"))
 display_topics <- nb_topics
 
 gamma_mean <- gamma %>%
-  group_by(topic, topic_label) %>%
+  group_by(topic, topic_label_prob, topic_label_frex) %>%
   summarise(gamma = mean(gamma)) %>%
   top_n(display_topics, gamma) %>% 
   ungroup %>% 
-  mutate(topic = reorder(topic, gamma))
+  mutate(topic = reorder(topic, gamma)) 
   
-gamma_mean %>% arrange(desc(gamma)) %>% 
-  mutate(index = row_number()) %>% 
-  relocate(index) %>% 
-  arrange(desc(as.numeric(topic)))
+# gamma_mean %>% arrange(desc(gamma)) %>% 
+#   mutate(index = row_number()) %>% 
+#   relocate(index) %>% 
+#   arrange(desc(as.numeric(topic)))
 
 gg <- gamma_mean %>%
   ggplot() +
@@ -71,11 +69,11 @@ gg <- gamma_mean %>%
   color = "black",
   size = 0.5) +
   geom_text(
-    aes(x = gamma, y = topic, label = topic_label),
+    aes(x = gamma, y = topic, label = topic_label_prob),
     hjust = -.01,
     nudge_y = 0.0005,
     size = 4
-  ) +
+  ) + 
   scale_x_continuous(
     expand = c(0, 0),
     limits = c(0, max(gamma_mean$gamma) + 0.1),
@@ -84,10 +82,10 @@ gg <- gamma_mean %>%
   theme_light() +
   theme(plot.title = element_text(size = 8)) +
   labs(
-    y = expression(beta),
+    y = expression(theta),
     x = NULL,
-    title = glue::glue("Top {display_topics} topics by prevalence"),
-    subtitle =  "Words are the words within each topic with the highest probability "
+    title = "Top 50 topics by prevalence",
+    subtitle =  "Words are most probable word according to Beta"
   )
 
 ggsave(
@@ -100,207 +98,6 @@ ggsave(
   units = "cm", 
   res = 300
   )
-
-
-#### estimate effect year ####
-
-ee_date <- tidystm::extract.estimateEffect(
-  estimate_effect,
-  "year",
-  structured_topic_model,
-  method = "continuous",
-  # moderator = "has_female",
-  # moderator.value = c("1", "0")
-  ) %>%
-  left_join(top_terms, by = "topic")
-
-topic_per_year <- ee_date %>%
-  filter(topic == 22)
-
-gg <- topic_per_year %>%
-  ggplot(aes(
-    x = covariate.value,
-    y = estimate,
-    ymin = ci.lower,
-    ymax = ci.upper,
-    # colour = moderator.value
-    )) +
-  scale_fill_identity() +
-  geom_ribbon(alpha = .5, show.legend = FALSE) +
-  geom_line() +
-  labs(title = topic_per_year$topic_label,
-       color = "") +
-  theme(strip.text = element_text(size = 3))
-
-
-
-topics <- c(1:nb_topics)
-
-for (selected_topic in topics) {
-  cat(paste("Plotting graph for the topic:", selected_topic), fill = TRUE)
-  
-  topic_per_year <- ee_date %>%
-    filter(topic == selected_topic)
-  
-  gg <- topic_per_year %>%
-    ggplot(aes(
-      x = covariate.value,
-      y = estimate,
-      ymin = ci.lower,
-      ymax = ci.upper,
-      group = factor(topic),
-    )) +
-    scale_fill_identity() +
-    geom_ribbon(alpha = .5, show.legend = FALSE) +
-    geom_line() +
-    labs(title = topic_per_year$topic_label) +
-    theme(strip.text = element_text(size = 3))
-  
-  ggsave(
-    paste0("topic", selected_topic, "_per_year.png"),
-    device = ragg::agg_png,
-    plot = gg,
-    path = here(figures_path, "year_ee"),
-    width = 50,
-    height = 40,
-    units = "cm",
-    res = 300
-  )
-  
-}
-
-
-#### estimate effect gender ####
-
-ee <- tidystm::extract.estimateEffect(
-  estimate_effect,
-  "has_female",
-  structured_topic_model,
-  method = "difference",
-  cov.value1 = "1",
-  cov.value2 = "0") %>%
-  left_join(top_terms, by = "topic")
-
-# plot(
-#   estimate_effect,
-#   covariate = "has_female",
-#   topics = c(6, 28, 22, 36),
-#   method = "difference",
-#   cov.value1 = "Liberal",
-#   cov.value2 = "Conservative",
-#   xlab = "More Male ... More Female",
-#   main = "Effect of gender",
-#   xlim = c(-0.1, 0.1),
-#   labeltype = "custom",
-#   custom.labels = c("Theorie", "Théorie hétérodoxe", "Taux de change", "Santé")
-# )
-
-# Define significant values
-ee_max <- ee %>%
-  filter(estimate > 0) %>%
-  mutate(significance = ifelse(estimate - std.error > 0, "Positive", "Not Significant"))
-
-ee_min <- ee %>%
-  filter(estimate < 0) %>%
-  mutate(significance = ifelse(estimate + std.error < 0, "Negative", "Not Significant"))
-
-# Combine and plot
-gg <- bind_rows(ee_max, ee_min) %>%
-  mutate(topic = reorder(topic, estimate)) %>%
-  ggplot(aes(x = topic, y = estimate, label = paste(topic, "-", topic_label), fill = significance)) +
-  geom_col(aes(fill = significance)) +
-  geom_text(size = 2.5,
-            position = position_stack(vjust = .5)) +
-  scale_fill_manual(name = "Significance",
-                    values = c("Negative" = "#1B9E77", "Positive" = "#D95F02", "Not Significant" = "grey")) +
-  coord_flip() +
-  ggthemes::theme_hc() +
-  theme(plot.title = element_text(size = 15)) +
-  labs(
-    x = NULL,
-    y = "Expected topic proportion",
-    title =  paste0("Expected topic proportion difference betwee female and male")
-  )
-
-
-ggsave(
-  paste0("topic_gender_regression.png"),
-  device = ragg::agg_png,
-  plot = gg,
-  path = here(figures_path),
-  width = 20,
-  height = 20,
-  units = "cm",
-  res = 300
-)
-
-
-
-#### estimate effect of varia ####
-
-
-ee <- tidystm::extract.estimateEffect(
-  estimate_effect,
-  "is_varia",
-  structured_topic_model,
-  method = "difference",
-  cov.value1 = "1",
-  cov.value2 = "0") %>%
-  left_join(top_terms, by = "topic") %>% view
-
-# plot(
-#   estimate_effect,
-#   covariate = "has_female",
-#   topics = c(6, 28, 22, 36),
-#   method = "difference",
-#   cov.value1 = "Liberal",
-#   cov.value2 = "Conservative",
-#   xlab = "More Male ... More Female",
-#   main = "Effect of gender",
-#   xlim = c(-0.1, 0.1),
-#   labeltype = "custom",
-#   custom.labels = c("Theorie", "Théorie hétérodoxe", "Taux de change", "Santé")
-# )
-
-# Define significant values
-ee_max <- ee %>%
-  filter(estimate > 0) %>%
-  mutate(significance = ifelse(estimate - std.error > 0, "Positive", "Not Significant"))
-
-ee_min <- ee %>%
-  filter(estimate < 0) %>%
-  mutate(significance = ifelse(estimate + std.error < 0, "Negative", "Not Significant"))
-
-# Combine and plot
-gg <- bind_rows(ee_max, ee_min) %>%
-  mutate(topic = reorder(topic, estimate)) %>%
-  ggplot(aes(x = topic, y = estimate, label = paste(topic, "-", topic_label), fill = significance)) +
-  geom_col(aes(fill = significance)) +
-  geom_text(size = 2.5,
-            position = position_stack(vjust = .5)) +
-  scale_fill_manual(name = "Significance",
-                    values = c("Negative" = "#1B9E77", "Positive" = "#D95F02", "Not Significant" = "grey")) +
-  coord_flip() +
-  ggthemes::theme_hc() +
-  theme(plot.title = element_text(size = 15)) +
-  labs(
-    x = NULL,
-    y = "Expected topic proportion",
-    title =  paste0("Expected topic proportion difference betwee varia and special issue")
-  )
-
-
-ggsave(
-  paste0("topic_issue_regression.png"),
-  device = ragg::agg_png,
-  plot = gg,
-  path = here(figures_path),
-  width = 20,
-  height = 20,
-  units = "cm",
-  res = 300
-)
-
 
 
 

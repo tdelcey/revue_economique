@@ -35,6 +35,7 @@ operand_pattern <- paste0("[", digit_pattern, letter_pattern, uppercase_greek_pa
 # Combines everything into the final pattern
 math_pattern <- paste0(operand_pattern, "\\s*", operator_pattern, "\\s*", operand_pattern)
 
+
 #"\\>|\\<|\\+|\\=" 
 
 data_summary <- full_text_filtered %>% 
@@ -50,7 +51,7 @@ data_summary <- full_text_filtered %>%
 gg <- data_summary %>%
   filter(has_math == TRUE) %>%
   ggplot(aes(x = as.integer(year), y = percentage)) +
-  geom_line() +
+  geom_point() +
   geom_smooth(se=F, method = 'loess', span = 0.75,
               color = "black", size = 1) +
   labs(title = "Percentage of documents with at least one mathematical operation",
@@ -79,7 +80,7 @@ gg <- data_summary2 %>%
   group_by(year) %>% 
   reframe(n = mean(num_operations)) %>%
   ggplot(aes(x = as.integer(year), y = n)) +
-  geom_line() +
+  geom_point() +
   geom_smooth(se=F, method = 'loess', span = 0.75,
               color = "black", size = 1) +
   labs(title = "Average number of mathematical operations",

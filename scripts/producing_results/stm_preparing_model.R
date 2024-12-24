@@ -29,27 +29,48 @@ corpus_with_authors <- corpus %>%
 df_text <- corpus_with_authors %>% 
   # create a variable has female = 1 if at least one author is female 
   mutate(has_female = map_int(authors_information, ~ as.integer(any(.x$gender == "F")))) %>% 
-  select(id, title, abstract_fr, year, has_female, type) %>%
-  filter(!is.na(abstract_fr), #only text with abstract
+  # unnest authors name in a variable
+  unnest(authors_information) %>%
+  group_by(id) %>%
+  mutate(authors = list(authors)) %>%
+  select(-c(gender, institution, "Type d'institution", Localisation)) %>% 
+  unique %>% 
+  select(id, authors, title, abstract_fr, abstract_en, year, has_female, type) %>%
+  filter(!is.na(abstract_fr) & !abstract_fr == "", #only text with abstract
          !is.na(has_female), # only text with gender identified 
          year %in% c(1969:2024), # only text after 1969 (introduction of abstract in re)
-         type %in% c("varia", "numéro spécial")) %>% #only scientific articles (either varia or special issue)
+         type %in% c("varia", "numéro spécial", "") #only scientific articles (either varia or special issue)
+         ) %>% 
   mutate(is_varia = ifelse(type == "varia", 1, 0)) %>% 
   # filter english abstract 
   mutate(language = cld2::detect_language(abstract_fr, plain_text = TRUE)) %>%
-  filter(language == "fr") %>%
+  filter(language == "fr" | is.na(language)) %>% 
   group_by(id) %>% 
-  mutate(abstract_fr = str_remove_all(abstract_fr, "^[Rr]ésumé") %>% str_trim(.)) %>%
+  mutate(
+         # remove double space
+         abstract_fr = str_squish(abstract_fr),
+         abstract_fr = str_remove_all(abstract_fr, "^[Rr]ésumé") %>% str_trim(.),
+         # remove anything after "Classification  JEL"
+         abstract_fr = str_remove_all(abstract_fr, "Classification JEL.*$"),
+         abstract_fr = str_remove_all(abstract_fr, "JEL [Cc]ode(s)?.*$"),
+         abstract_fr = str_remove_all(abstract_fr, "JEL [Cc]lassification.*$"),
+         abstract_fr = str_remove_all(abstract_fr, "(JEL : D11, L13, Q42.)|(Classification jel : A14, B10, F13)"),
+         ) %>%
   mutate(text = paste(title, ".", abstract_fr)) %>% 
+  ungroup %>% 
   unique
   
 #check abstract distribution 
-ggplot(corpus, aes(x = as.integer(year))) +
+ggplot(df_text, aes(x = as.integer(year))) +
   geom_histogram(binwidth = 1, fill = "grey", color = "black") +
   labs(title = "Distribution",
        x = "Year",
        y = "Frequency") +
   theme_minimal()
+
+
+saveRDS(df_text, here(intermediate_data_path, "df_text.rds"), compress = TRUE)
+ 
 
 #' To install spacy: 
 #' `Sys.setenv(SPACY_PYTHON = "C:/Users/thomd/Documents/.virtualenvs/r-spacyr")`
@@ -135,8 +156,7 @@ parsed_filtered <- parsed %>%
   # mutate(lemma = ifelse(str_detect(lemma, "priver"), "privé", lemma),
   #        lemma = ifelse(str_detect(token, "sous"), "sous", lemma)) %>% 
   # filter empty tokens 
-  filter(
-    !pos %in% c("PUNCT", "SYM", "SPACE"),
+  filter(!pos %in% c("PUNCT", "SYM", "SPACE"),
          !token %in% c("-", "δ", "α", "σ", "γ", "東一"),
          !str_detect(token, "^\\d+$")) %>%
   # remove pronoms 
@@ -151,6 +171,36 @@ parsed_filtered <- parsed %>%
   ungroup() %>%
   # remove stopwords 
   filter(!token %in% custom_stop_words)
+
+parsed_filtered <- parsed %>%
+  # Count original ids
+  mutate(original_count = n_distinct(id)) %>% 
+  # Filter empty tokens and track removed ids
+  filter(!pos %in% c("PUNCT", "SYM", "SPACE")) %>% 
+  mutate(after_filter1 = n_distinct(id)) %>%
+  { message("Doc removed after first filter: ", unique(.$original_count) - unique(.$after_filter1)); . } %>% 
+  filter(!token %in% c("-", "δ", "α", "σ", "γ", "東一")) %>% 
+  mutate(after_filter2 = n_distinct(id)) %>%
+  { message("Doc removed after second filter: ", unique(.$after_filter2) - unique(.$after_filter1)); . } %>%
+  filter(!str_detect(token, "^\\d+$")) %>%
+  mutate(after_filter3 = n_distinct(id)) %>%
+  { message("Doc removed after second filter: ", unique(.$after_filter3) - unique(.$after_filter2)); . } %>%
+  # Remove pronouns and special characters
+  mutate(token = str_remove_all(token, "^[ld]'"),
+         token = str_remove_all(token, "[[:punct:]]")) %>%
+  # Filter single letters and stopwords
+  filter(str_detect(token, "[[:letter:]]")) %>%
+  mutate(after_filter4 = n_distinct(id)) %>%
+  { message("Doc removed after second filter: ", unique(.$after_filter3) - unique(.$after_filter4)); . } %>%
+  filter(!token %in% custom_stop_words) %>%
+  mutate(after_filter5 = n_distinct(id)) %>%
+  { message("Doc removed after second filter: ", unique(.$after_filter5) - unique(.$after_filter4)); . } %>%
+  # Create bigrams
+  group_by(id, sentence_id) %>%
+  mutate(bigram = ifelse(token_id < lead(token_id), str_c(token, lead(token), sep = "_"), NA)) %>%
+  ungroup()
+
+
 
 bigrams <- parsed_filtered %>% 
   select(id, sentence_id, token_id, bigram) %>% 
@@ -174,7 +224,7 @@ bigram_pmi_values <- bigrams %>%
   pivot_longer(cols = starts_with("word"), names_to = "rank", values_to = "word") %>% 
   mutate(word = paste0(rank, "_", word)) %>% 
   select(window_id, word, rank) %>% 
-  widyr::pairwise_pmi(word, window_id) %>% view
+  widyr::pairwise_pmi(word, window_id) %>% 
   arrange(item1, pmi) %>% 
   filter(str_detect(item1, "word_1")) %>%
   mutate(across(starts_with("item"), ~str_remove(., "word_(1|2)_"))) %>% 
@@ -219,7 +269,7 @@ saveRDS(term_list, here(intermediate_data_path, "term_list.rds"))
 term_list <- readRDS(here(intermediate_data_path, "term_list.rds"))
 
 
-# create stm objects wdata:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAAAbElEQVR4Xs2RQQrAMAgEfZgf7W9LAguybljJpR3wEse5JOL3ZObDb4x1loDhHbBOFU6i2Ddnw2KNiXcdAXygJlwE8OFVBHDgKrLgSInN4WMe9iXiqIVsTMjH7z/GhNTEibOxQswcYIWYOR/zAjBJfiXh3jZ6AAAAAElFTkSuQmCCith diff pre-processing
+# create stm objects diff pre-processing
 
 corpora_in_dfm <- list()
 corpora_in_stm <- list()
@@ -304,55 +354,32 @@ corpora_in_stm <- readRDS(here(intermediate_data_path, "corpora_in_stm.rds"))
 
 #prepare evaluation
 
-# evaluation_result <- many_stm %>%
-#   mutate(corpus_in_stm = corpora_in_stm, .by = K) %>%
-#   mutate(
-#     heldout = map(corpus_in_stm, ~ make.heldout(.x$documents, .x$vocab)),
-#     exclusivity = map(st_models, exclusivity),
-#     semantic_coherence = map2(
-#       st_models,
-#       corpus_in_stm,
-#       ~ semanticCoherence(.x, .y$documents)
-#     ),
-#     eval_heldout = map2(st_models, heldout, ~ eval.heldout(.x, .y$missing)),
-#     residual = map2(st_models, corpus_in_stm, ~ checkResiduals(.x, .y$documents)),
-#     bound = map_dbl(st_models, ~ max(.x$convergence$bound)),
-#     lfact = map_dbl(st_models, ~ lfactorial(.x$settings$dim$K)),
-#     lbound = bound + lfact
-#   ) %>%
-#   reframe(
-#     K,
-#     preprocessing,
-#     heldout = map_dbl(eval_heldout, "expected.heldout"),
-#     residual = map_dbl(residual, "dispersion"),
-#     semantic_coherence = map_dbl(semantic_coherence, mean),
-#     exclusivity = map_dbl(exclusivity, mean),
-#     lbound,
-#   )
-
-
-# heldout <- make.heldout(prepped_docs$documents,
-#                         prepped_docs$vocab)
-# 
-# k_result <- many_stm %>%
-#   mutate(
-#     exclusivity = map(st_models, exclusivity),
-#     semantic_coherence = map(st_models, semanticCoherence, prepped_docs$documents),
-#     eval_heldout = map(st_models, eval.heldout, heldout$missing),
-#     residual = map(st_models, checkResiduals, prepped_docs$documents),
-#     bound =  map_dbl(st_models, function(x) max(x$convergence$bound)),
-#     lfact = map_dbl(st_models, function(x) lfactorial(x$settings$dim$K)),
-#     lbound = bound + lfact
-#   ) %>%
-#   # select(-bound, -lfact) %>%
-#   transmute(
-#     K,
-#     heldout = map_dbl(eval_heldout, "expected.heldout"),
-#     residual = map_dbl(residual, "dispersion"),
-#     semantic_coherence = map_dbl(semantic_coherence, mean),
-#     exclusivity = map_dbl(exclusivity, mean),
-#     lbound,
-#   )
+evaluation_result <- many_stm %>%
+  mutate(corpus_in_stm = corpora_in_stm, .by = K) %>%
+  mutate(
+    heldout = map(corpus_in_stm, ~ make.heldout(.x$documents, .x$vocab)),
+    exclusivity = map(st_models, exclusivity),
+    semantic_coherence = map2(
+      st_models,
+      corpus_in_stm,
+      ~ semanticCoherence(.x, .y$documents)
+    ),
+    eval_heldout = map2(st_models, heldout, ~ eval.heldout(.x, .y$missing)),
+    residual = map2(st_models, corpus_in_stm, ~ checkResiduals(.x, .y$documents)),
+    bound = map_dbl(st_models, ~ max(.x$convergence$bound)),
+    lfact = map_dbl(st_models, ~ lfactorial(.x$settings$dim$K)),
+    lbound = bound + lfact
+  ) %>%
+  reframe(
+    K,
+    preprocessing,
+    heldout = map_dbl(eval_heldout, "expected.heldout"),
+    residual = map_dbl(residual, "dispersion"),
+    semantic_coherence = map_dbl(semantic_coherence, mean),
+    exclusivity = map_dbl(exclusivity, mean),
+    lbound,
+  )
+ 
 
 #intemerdiate saving
 #' `saveRDS(evaluation_result, here(intermediate_data_path, "evaluation_result.rds"), compress = TRUE)`
@@ -377,7 +404,6 @@ gg <- k_metric_summary %>%
     color = "Metric",
     linetype = "Preprocessing",
     title = "Model diagnostics by number of topics",
-    subtitle = "These diagnostics indicate that a good number of topics would be around 60"
   ) +
   theme(text = element_text(face = "bold")) +
   theme_minimal() 
@@ -386,15 +412,12 @@ ggsave(
   "K_eval.jpg",
   device = "jpg",
   plot = gg,
-  path = here(intermediate_data_path, "evaluation_tm", "metrics"),
+  path = here(figures_path),
   width = 10,
   height = 10,
   dpi = 300
 )
 
-
-chosen_preprocessing <- evaluation_result %>%
-  filter(preprocessing  == "0.003")
 
 # save the corpus in stm with the chosen preprocessing treshold 
 
@@ -409,6 +432,8 @@ saveRDS(corpus_in_stm, here(intermediate_data_path, "corpus_in_stm.rds"))
 
 
 # average exlusivity and coherence 
+chosen_preprocessing <- evaluation_result %>%
+  filter(preprocessing  == "0.003")
 
 gg <- chosen_preprocessing %>%
   select(K, exclusivity, semantic_coherence) %>%
@@ -416,7 +441,7 @@ gg <- chosen_preprocessing %>%
   mutate(K = as.factor(K)) %>%
   ggplot(aes(semantic_coherence, exclusivity, color = K)) +
   geom_point(size = 5, alpha = 0.7) +
-  scale_color_viridis_d() +
+  scale_color_brewer(palette = "Paired") +
   labs(
     x = "Semantic coherence",
     y = "Exclusivity",
@@ -429,7 +454,7 @@ ggsave(
   "K_coherence_&_exclu.jpg",
   device = "jpg",
   plot = gg,
-  path = here(intermediate_data_path, "evaluation_tm", "metrics"),
+  path = here(figures_path),
   width = 20,
   height = 10,
   dpi = 300
@@ -478,7 +503,7 @@ ggsave(
   "Topic_coherence_&_exclu.jpg",
   device = "jpg",
   plot = gg,
-  path = here(intermediate_data_path, "evaluation_tm", "metrics"),
+  path = here(figures_path),
   width = 20,
   height = 10,
   dpi = 300

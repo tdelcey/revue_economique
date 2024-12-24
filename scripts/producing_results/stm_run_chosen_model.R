@@ -13,6 +13,3 @@ nb_topics <- 50
 jobRunScript(here("scripts", "producing_results", "background_scripts", "stm_running_model.R"),
                importEnv = TRUE)
 
-jobRunScript(here("scripts", "producing_results", "background_scripts", "stm_estimate_effect.R"),
-                         importEnv = TRUE)
-

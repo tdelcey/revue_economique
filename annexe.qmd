@@ -3,16 +3,16 @@ title: "Annexes: La revue Economique (1950-2025)"
 format: 
   html: 
     theme: united
+    code-fold: TRUE
+    code-summary: "Show the code" 
     toc: true
-    number_sections: true
-    toc-float: true
-    embed-resources: true
+embed-resources: true
 bibliography: reference.bib
 ---
 
 
 ```{r}
-#| echo: FALSE
+#| echo: FALSE 
 #| warning: FALSE
 
 source(here::here("scripts","paths_and_packages.R"))
@@ -26,55 +26,44 @@ Dans cet annexe, nous détaillons la construction de la base de données et nous
 
 # Données 
 
-Nous avons utilisés trois sources principales pour la construction de notre base de données. La première source est un document interne à la revue économique qui répertorie les documents publiés dans la _Revue Economique_ entre 1950 et 2019. Ce document comprend plusieurs metadonnées des documents que nous avons exploité: les titres, les auteurs, leur genre, l'année de publication, les numéros spéciaux, le type de document (note de lecture, article, etc.). Nous avons enrichie cette base de données avec deux autres sources, les deux bibliothèques numériques [Persée](https://www.persee.fr/), qui archive la revue économique entre 1950 et 2000, et [Cairn](https://www.cairn.info/), qui couvre la période de 2001 à aujourd'hui. Nous avons notamment utilisé les API de ces deux bibliothèques pour récupérer les résumés des articles ([https://oai.cairn.info/](https://oai.cairn.info/) et [https://www.persee.fr/entrepot-oai](https://www.persee.fr/entrepot-oai)). Cairn nous a également donné accès aux citations entrantes et sortantes pour chaque documents ainsi qu'aux textes entiers du documents.
+Nos données se composent en trois tables principales: 
 
-## Metadata 
+- une table regroupant les documents publiés dans la _Revue Economique_. 
+- une table des auteurs associés à ces documents.
+- une table des éditeurs.
+
+```{r}
+#| echo: TRUE
+
+# load data 
+documents <- readRDS(here(clean_corpus_path, "re_metadata_1950_2024.rds")) %>% ungroup 
+authors <- read_xlsx(here(clean_corpus_path, "re_authors_1950_2024_clean.xlsx")) 
+editors <- read_xlsx(here(clean_corpus_path, "re_editors.xlsx")) %>% unique
+
+```
+
+
+Nous avons utilisés trois sources principales pour la construction de notre base de données des documents et des auteurs. La première source est un document interne à la revue économique qui répertorie les documents publiés dans la _Revue Economique_ entre 1950 et 2019. Ce document comprend plusieurs metadonnées des documents que nous avons exploité: les titres, les auteurs, leur genre, l'année de publication, les numéros spéciaux, le type de document (note de lecture, article, etc.). Nous avons enrichie cette base de données avec deux autres sources, les deux bibliothèques numériques [Persée](https://www.persee.fr/), qui archive la revue économique entre 1950 et 2000, et [Cairn](https://www.cairn.info/), qui couvre la période de 2001 à aujourd'hui. Nous avons notamment utilisé les API de ces deux bibliothèques pour récupérer les résumés des articles ([https://oai.cairn.info/](https://oai.cairn.info/) et [https://www.persee.fr/entrepot-oai](https://www.persee.fr/entrepot-oai)). Cairn nous a également donné accès aux citations entrantes et sortantes pour chaque documents ainsi qu'aux textes entiers du documents.
+
+La table des éditeurs a été construite par nos soins. 
+
+## Metadonnées  
 
 Dans la table des métadonnées, chaque ligne est un document qui possède un identifiant unique, `id`. Cet identifiant est soit l'identifiant persée ou l'identifiant cairn. Certaines lignes partagent le même id. Cela est du fait au fait que certains documents dans la base de donnée originale de la revue économique correspondent à une même notice bibliographique pour Persée ou Cairn. Un url est disponible pour chaque document pour consulter la notice Persée ou Cairn en ligne.
 
-
-
 ::: {.panel-tabset}
 
-### Tables 
-```{r}
-#| echo: FALSE
-#| warning: FALSE
-#| label: tbl-metadata
-#| tbl-cap: "Données sur les documents de la revue économique"
-#| tbl-cap-location: bottom
 
-
-# datatable 
-corpus <- readRDS(here(clean_corpus_path, "re_metadata_1950_2024.rds")) %>% ungroup 
-
-# elipsis abstract 
-
-corpus <- corpus %>% 
-  mutate(abstract_fr = str_trunc(abstract_fr, 100, ellipsis = "..."),
-         abstract_en = str_trunc(abstract_en, 100, ellipsis = "..."))
-
-DT::datatable(
-  corpus,
-  extensions = 'Buttons',
-  options = list(
-    dom = 'Blfrtip',
-    buttons = c('excel', 'csv'),
-    pageLength = 3
-  )
-)
-```
-
-### Plot 
+### Graphiques
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| label: fig-distribution 
-#| fig.cap: "Distribution des documents par année"
+#| fig.cap: "Distribution des documents par année (articles et autre type de documents)"
 
 
-p <- corpus %>%
+p <- documents %>%
   mutate(type = ifelse(str_detect(type, "varia|numéro spécial"), "article", "others")) %>%
   count(year, type) %>%
   mutate(tooltip = paste("Année:", year, "<br>Nombre de documents:", n, "<br>Type:", type)) %>%
@@ -88,6 +77,32 @@ ggplotly(p, tooltip = "text") %>%
 
 ```
 
+### Données  
+
+```{r}
+#| echo: TRUE  
+#| warning: FALSE
+#| label: tbl-metadata
+#| tbl-cap: "Données sur les documents de la revue économique"
+#| tbl-cap-location: bottom
+
+# trunc abstracts for table lisibility  
+
+documents <- documents %>% 
+  mutate(abstract_fr = str_trunc(abstract_fr, 100, ellipsis = "..."),
+         abstract_en = str_trunc(abstract_en, 100, ellipsis = "..."))
+
+DT::datatable(
+  documents,
+  extensions = 'Buttons',
+  options = list(
+    dom = 'Blfrtip',
+    buttons = c('excel', 'csv'),
+    pageLength = 3
+  )
+)
+```
+
 ::: 
 
 
@@ -99,10 +114,135 @@ Dans la table des auteurs, chaque ligne correspond à un auteur d'un document et
 
 ::: {.panel-tabset}
 
-### Tables 
+
+### Graphiques
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
+#| warning: FALSE
+#| label: fig-distribution-gender
+#| fig.cap: "Distribution des auteurs par genre"
+
+p <- authors %>%
+  filter(!is.na(gender)) %>%
+  group_by(gender, year) %>%
+  summarise(n = n()) %>%
+  ungroup %>%
+  mutate(tooltip = paste("Année:", year, "<br>Nombre d'auteurs:", n, "<br>Genre:", gender)) %>%
+  ggplot(aes(
+    x = as.integer(year),
+    y = n,
+    fill = gender,
+    text = tooltip
+  )) +
+  geom_col() +
+  theme_light() +
+  labs(x = "", y = "Nombre d'auteurs", fill = "Genre") +
+  scale_fill_brewer(palette = "Set3") +
+  theme_light()
+
+ggplotly(p, tooltip = "text") %>%
+  config(displayModeBar = FALSE)
+
+```
+
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| label: fig-distribution-gender-article
+#| fig.cap: "Distribution des auteurs par genre (article uniquement)"
+
+articles <- documents %>% filter(str_detect(type, "varia|spécial") | type == "")
+
+p <- authors %>%
+  filter(!is.na(gender),
+         id_document %in% articles$id) %>% 
+  group_by(gender, year) %>%
+  summarise(n = n()) %>%
+  ungroup %>%
+  mutate(tooltip = paste("Année:", year, "<br>Nombre d'auteurs:", n, "<br>Genre:", gender)) %>%
+  ggplot(aes(
+    x = as.integer(year),
+    y = n,
+    fill = gender,
+    text = tooltip
+  )) +
+  geom_col() +
+  theme_light() +
+  labs(x = "", y = "Nombre d'auteurs", fill = "Genre") +
+  scale_fill_brewer(palette = "Set3") +
+  theme_light()
+
+ggplotly(p, tooltip = "text") %>%
+  config(displayModeBar = FALSE)
+
+```
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| label: fig-coauthors
+#| fig.cap: "Pourcentage de co-auteurs par année" 
+
+p <- authors %>% 
+  group_by(id_document) %>%
+  reframe(n = n(),
+          year) %>% 
+  mutate(is_coauthor = ifelse(n > 1, 1, 0)) %>%
+  add_count(year) %>% 
+  group_by(year, is_coauthor) %>%
+  reframe(total = nn,
+          n = n(),
+          percentage = n/total*100) %>% 
+  filter(is_coauthor == 1) %>%
+  mutate(tooltip = paste("Année:", year, "<br>Nombre de co-auteurs:", n)) %>%
+  ggplot(aes(x = as.integer(year), y = percentage)) +
+  geom_smooth(se = FALSE, method = 'loess', span = 0.75) +
+  geom_point(aes(text = tooltip)) +
+  theme_light() +
+  labs(x = "",
+       y = "Pourcentage de documents avec co-auteurs")
+
+
+ggplotly(p, tooltip = "text") 
+
+
+``` 
+
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| label: fig-lotka
+#| fig.cap: "Loi de Lotka"
+
+p <- authors %>% 
+  left_join(documents %>% select(id, type), by = c("id_document" = "id")) %>%
+  mutate(type = ifelse(str_detect(type, "varia|numéro spécial"), "article", "others")) %>%
+  filter(type == "article") %>%
+  count(authors) %>%
+  count(n) %>%  
+  mutate(tooltip = paste("Nombre d'articles publiés:", n, "<br>Nombre d'auteurs:", nn)) %>% 
+  ggplot(aes(x = n, y = nn, text = tooltip)) +
+  # light red 
+  geom_col(fill = "lightcoral") +
+  # zoom on the first range of y
+  theme_light() +
+  labs(x = "Nombre d'articles publiés",
+       y = "Nombre d'auteurs",
+       title = "Uniquement les articles (books reviews et autres exclus)")
+
+
+ggplotly(p, tooltip = "text") 
+
+```
+
+
+### Données
+
+```{r}
+#| echo: TRUE 
 #| warning: FALSE
 #| label: tbl-authors
 #| tbl-cap: "Données sur les auteurs de la revue économique"
@@ -115,7 +255,7 @@ authors_nested <- authors %>%
   mutate(id_document = list(id_document),
          institution = list(institution),
          year = list(year)) %>% 
-  select(-id_document, -institution, -year, -"Type d'institution", -"Discipline 1", -"Discipline 2") %>%
+  select(-"Type d'institution", -"Discipline 1", -"Discipline 2") %>%
   unique() 
 
 DT::datatable(
@@ -131,47 +271,17 @@ DT::datatable(
 
 ```
 
-### Genre 
+### Tables de fréquence
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE  
 #| warning: FALSE
-#| label: fig-distribution-gender
-#| fig.cap: "Distribution des auteurs par genre"
-
-p <- authors %>%
-  filter(!is.na(gender)) %>% 
-  group_by(gender, year) %>% 
-  summarise(n = n()) %>% 
-  ungroup %>% 
-  mutate(tooltip = paste("Année:", year, "<br>Nombre d'auteurs:", n, "<br>Genre:", gender)) %>%
-  ggplot(aes(x = as.integer(year), y = n, fill = gender, text = tooltip)) +
-  geom_col() +
-  theme_light() +
-  labs(x = "",
-       y = "Nombre d'auteurs",
-       fill = "Genre") +
-  scale_fill_brewer(palette = "Set3") +
-  theme_light()
-
-ggplotly(p, tooltip = "text") %>%
-  config(displayModeBar = FALSE)
-
-```
-
-
-### Table: Auteurs (total)
-
-```{r}
-#| echo: FALSE
-#| warning: FALSE
-#| label: fig-top-authors
-#| tbl-cap: "Top auteurs"
+#| label: tbl-top-authors
+#| tbl-cap: "Table de la fréquence des auteurs"
 
 top_authors <- authors %>% 
   count(authors) %>% 
   arrange(desc(n)) 
-
 
 DT::datatable(
   top_authors,
@@ -187,13 +297,11 @@ DT::datatable(
 ```
 
 
-### Table: Auteurs (par décennie)
-
 ```{r}
-#| echo: FALSE
+#| echo: TRUE  
 #| warning: FALSE
-#| label: fig-top-authors_decade 
-#| tbl-cap: "Top auteurs par décennie"
+#| label: tbl-top-authors_decade 
+#| tbl-cap: "Top 10 de la fréquence des auteurs par décénnie"
 
 top_authors_decade <- authors %>% 
   mutate(decade = str_sub(year, 1, 3)) %>%
@@ -214,16 +322,14 @@ DT::datatable(
 
 ```
 
-### Table: Auteurs (par décennie et par type) 
-
 ```{r}
-#| echo: FALSE
+#| echo: TRUE  
 #| warning: FALSE
-#| label: fig-top-authors_decade_type
-#| tbl-cap: "Top auteurs par décennie et par type"
+#| label: tbl-top-authors_decade_type
+#| tbl-cap: "Top 50 de la fréquence des auteurs par décénnie et par type"
 
 top_authors_decade_type <- authors %>% 
-  left_join(corpus %>% select(id, type), by = c("id_document" = "id")) %>%
+  left_join(documents %>% select(id, type), by = c("id_document" = "id")) %>%
   mutate(type = ifelse(str_detect(type, "varia|numéro spécial"), "article", "others")) %>%
   mutate(decade = str_sub(year, 1, 3)) %>%
   count(authors, decade, type) %>%
@@ -244,13 +350,11 @@ DT::datatable(
 
 ```
 
-### Table: co-auteurs 
-
 ```{r}
-#| echo: FALSE
+#| echo: TRUE  
 #| warning: FALSE
-#| label: fig-top-coauthors
-#| tbl-cap: "Top co-auteurs"
+#| label: tbl-top-coauthors
+#| tbl-cap: "Fréquence des co-auteurs"
 
 
 authors_nodes <- authors %>% 
@@ -290,69 +394,95 @@ DT::datatable(
 
 ```
 
-### % de co-auteurs (total et par décénnie)
-
-```{r}
-#| echo: FALSE
-#| warning: FALSE
-#| label: fig-coauthors
-#| fig.cap: "Pourcentage de co-auteurs par année" 
-
-authors %>% 
-  group_by(id_document) %>%
-  reframe(n = n(),
-          year) %>% 
-  mutate(is_coauthor = ifelse(n > 1, 1, 0)) %>%
-  add_count(year) %>% 
-  group_by(year, is_coauthor) %>%
-  reframe(total = nn,
-          n = n(),
-          percentage = n/total*100) %>% 
-  filter(is_coauthor == 1) %>%
-  ggplot(aes(x = as.integer(year), y = percentage)) +
-  # geom_line() +
-  geom_smooth(se = FALSE, method = 'loess', span = 0.75) +
-  geom_point() +
-  theme_light() +
-  labs(x = "",
-       y = "Pourcentage de documents avec co-auteurs")
-  
-
-
-``` 
-
-
-### Loi de Lotka 
-
-```{r}
-#| echo: FALSE
-#| warning: FALSE
-#| label: fig-lotka
-#| fig.cap: "Loi de Lotka"
-
-p <- authors %>% 
-  left_join(corpus %>% select(id, type), by = c("id_document" = "id")) %>%
-  mutate(type = ifelse(str_detect(type, "varia|numéro spécial"), "article", "others")) %>% 
-  filter(type == "article") %>%
-  count(authors) %>%
-  count(n) %>%  
-  mutate(tooltip = paste("Nombre d'articles publiés:", n, "<br>Nombre d'auteurs:", nn)) %>% 
-  ggplot(aes(x = n, y = nn, text = tooltip)) +
-  # light red 
-  geom_col(fill = "lightcoral") +
-  # zoom on the first range of y
-  theme_light() +
-  labs(x = "Nombre d'articles publiés",
-       y = "Nombre d'auteurs",
-       title = "Uniquement les articles (books reviews et autres exclus)")
-
-
-ggplotly(p, tooltip = "text") 
-
-```
 
 :::
 
+## Editeurs
+
+**Il faudrait ici rajouter une description sur la manière dont la table des éditeurs a été construite (en particulier la variable discipline: défini par la thèse ? Les articles ? Le poste ?).**
+
+::: {.panel-tabset}
+
+### Graphiques 
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| label: fig-editors_gender
+#| fig.cap: "Evolution des éditeurs femmes"
+
+editors <- editors %>% 
+  filter(!is.na(Nom)) %>% 
+  mutate(date_departure = ifelse(is.na(date_departure), 2024, date_departure)) 
+
+editors_annually <- editors %>% 
+  rowwise() %>%
+  mutate(years = list(seq(date_entrance, date_departure, by = 1))) %>%
+  unnest(years) 
+
+p <- editors_annually %>% 
+  count(years, genre) %>% 
+  group_by(years) %>%
+  mutate(percentage = n/sum(n)*100) %>% 
+  filter(genre == "F") %>%
+  mutate(tooltip = paste("Année:", years, "<br>Genre:", genre, "<br>Nombre d'éditeurs:", n)) %>%
+  ggplot(aes(x = years, y = percentage)) +
+  geom_smooth(se = FALSE, method = 'loess', span = 0.75) +
+  geom_point(aes(text = tooltip)) +
+  theme_light()
+
+ggplotly(p, tooltip = "text") %>% 
+  config(displayModeBar = FALSE)
+
+```
+
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| label: fig-editors_field
+#| fig.cap: "Evolution des éditeurs par origine disciplinaire"
+
+p <- editors_annually %>% 
+  rename(field = `discipline 1`) %>% 
+  count(years, field) %>% 
+  group_by(years) %>%
+  mutate(percentage = n/sum(n)*100) %>% 
+  filter(!is.na(field)) %>%
+  mutate(tooltip = paste("Année:", years, "<br>Discipline:", field, "<br>Nombre d'éditeurs:", n)) %>%
+  ggplot(aes(x = years, y = percentage, color = field, text = tooltip)) +
+  geom_point(aes(text = tooltip)) +
+  scale_color_brewer(palette = "Set3") +
+  theme_light() +
+  labs(color = "Discipline")
+
+
+ggplotly(p, tooltip = "text") %>% 
+  config(displayModeBar = FALSE)
+
+```
+
+
+### Données
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| label: tbl-editors
+#| tbl-cap: "Table des éditeurs"
+
+DT::datatable(
+  editors,
+  extensions = 'Buttons',
+  options = list(
+    dom = 'Blfrtip',
+    buttons = c('excel', 'csv'),
+    pageLength = 3
+  )
+)
+
+```
+:::
 
 # Analyse des citations 
 
@@ -361,54 +491,164 @@ Pour analyser les citations extra-disciplinaires des documents de la revue écon
 
 Nous avons classifié à la main les journaux des documents qui sont cités au moins deux fois dans la revue économique, soit 1639 journaux (voir @tbl-citations). Nous avons ensuite classifier ces journaux par disciplines en utilisant le nom du journal, et en consultant le board éditorial de chaque journal en cas d'ambiguïté (i.e. _the journal of economics and sociology_). Les journaux de finance sont des cas particuliers puisqu'il pourrait légitimement être classifié en économie ou en management. Nous avons donc décidé de créer une catégorie à part. 
 
-A partir de cette classification, nous reprenons la méthodologie de [@truc2023interdisciplinarity] pour identifier le ratio de citations extra-disciplinaires, c'est à dire le pourcentage de citations en dehors de l'économie par rapport au nombre total de citations. La @fig-citations montre l'évolution de ce ratio pour les disciplines les plus citées (les autres disciplines sont regroupées dans la variable "other"). La @fig-citations_total montre l'évolution du ratio de citations extra-disciplinaires sur le total des citations.
+Nous calculons ensuite la fréquence de chaque discipline au sein des documents, normalisée par le nombre de références. Plus un article cite de références moins ses références comptent. 
 
-
-::: {.panel-tabset}
-
-### Table 
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE
 #| warning: FALSE
-#| label: tbl-citations
-#| tbl-cap: "Données sur les journaux des documents citant la revue économique"
-#| tbl-cap-location: bottom
+#| message: FALSE 
 
-corpus <- readRDS(here(clean_corpus_path, "re_metadata_1950_2024.rds"))
+# Normalize references
 
-corpus_type <- corpus %>% 
-  mutate(is_varia = ifelse(type == "varia", "Varia", "Special issue")) %>% 
-  select(id, is_varia) 
-  
-# get fields 
+# get fields and journal frequency  
 field <- read_xlsx(here(clean_corpus_path, "ref_journals.xlsx")) 
 
-
-#get ref 
+#get references 
 cairn_ref <- read_xlsx(here(cairn_data_path,"RECO_31-01-2024_références_sortantes.xlsx"))
 
-# join them 
+# join field and references  
 ref_journals <- cairn_ref %>%
+  # count number of references (use the chunk later)
   add_count(`ID_ARTICLE source`, name = "n_ref") %>%
-  left_join(corpus_type, by = c("ID_ARTICLE source" = "id")) %>% 
+  # renaming for simplicity 
   rename(journal = `Titre revue citée`,
          year = `Année source`,
          id = `ID_ARTICLE source`) %>% 
   mutate(journal = str_to_lower(journal) %>% 
            str_remove(., "^\\s?the") %>% 
            str_trim(., "both")) %>% 
+  # add field and journal frequency 
   left_join(field, by = "journal") %>% 
-  select(id, journal, field, year, is_varia, n, n_ref) %>% 
+  select(id, journal, field, year, n, n_ref) %>% 
   filter(!is.na(journal),
-         !is.na(field)) %>% 
-  # add a stronger definition of economics
-  mutate(field2 = ifelse(str_detect(journal, "[ée]conom"), "Economics", field))
+         !is.na(field)) 
+
+# estimate the normalized frequency of journals 
+ref_journals_normalize_weak <- ref_journals %>%
+  group_by(field, id) %>% 
+  reframe(n = n(),
+          n_normalize = n / n_ref,
+          n_ref = n_ref,
+          year = year) %>% 
+  unique() 
+
+```
 
 
+Nous reprenons ensuite la méthodologie de [@truc2023interdisciplinarity] pour identifier le ratio de citations extra-disciplinaires, c'est à dire le pourcentage de citations en dehors de l'économie par rapport au nombre total de citations. La @fig-citations montre l'évolution de ce ratio pour les disciplines les plus citées (les autres disciplines sont regroupées dans la variable "other"). La @fig-citations_total montre l'évolution du ratio de citations extra-disciplinaires sur le total des citations.
+
+
+::: {.panel-tabset}
+
+### Graphiques
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| message: FALSE
+#| label: fig-citations
+#| fig.cap: "Références en dehors de l’économie par discipline"
+
+
+# plot extra-disciplinary citation for the 12th most important fields  
+
+# find the 12th 
+field_to_keep <- ref_journals_normalize_weak %>%
+  group_by(field) %>% 
+  reframe(sum_n = sum(n_normalize)) %>% 
+  arrange(desc(sum_n)) %>% 
+  slice_max(sum_n, n = 12) %>% 
+  distinct(field)
+ 
+data_summary_weak <- ref_journals_normalize_weak %>%
+  # keep the the 12th most represented fields 
+  mutate(field = ifelse(field %in% field_to_keep$field, field, "Other")) %>%
+  # estimate the normalized frequency each year 
+  group_by(year) %>% 
+  mutate(sum_by_year = sum(n_normalize)) %>%
+  group_by(field, year) %>% 
+  reframe(sum_by_year_field = sum(n_normalize),
+          sum_by_year = sum_by_year) %>% 
+  unique %>% 
+  group_by(field, year) %>% 
+  mutate(ratio = sum_by_year_field/sum_by_year*100)
+
+
+field_levels <- unique(data_summary_weak$field[data_summary_weak$field != "Other"])
+
+# assign color to each field level 
+color_values <- c("Other" = "lightgray", setNames(RColorBrewer::brewer.pal(length(field_levels), "Paired"), field_levels))
+
+gg <- data_summary_weak %>%
+  # remove economics 
+  filter(field != "Economics") %>%
+  ggplot(aes(x = year, y = ratio, color = field, linetype = field, group = field)) +
+  geom_smooth(se = FALSE, method = 'loess', linewidth = 1, span = 0.75) +
+  labs(
+    x = "",
+    y = "% du total des références") +
+  scale_color_manual(values = color_values) +  # Apply custom color scale
+  guides(color = guide_legend(title = "Disciplines"), 
+         linetype = guide_legend(title = "Disciplines")) +
+  theme_minimal()
+
+ggplotly(gg, tooltip = c("x","y","color")) %>% 
+  config(displayModeBar = FALSE) %>% 
+  layout(xaxis = list(fixedrange = TRUE), yaxis = list(fixedrange = TRUE))
+
+```
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| label: fig-citations_total
+#| fig.cap: "Références en dehors de l'économie"
+#| code-fold: TRUE
+#| code-summary: "Show the code"
+
+# total extra-disciplinary citations 
+data_summary_weak2 <- data_summary_weak %>% 
+  mutate(field = ifelse(field == "Economics", "Intra", "Extra")) %>%
+  group_by(field, year) %>% 
+  reframe(ratio = sum(ratio)) %>% 
+  unique 
+
+
+p <- data_summary_weak2 %>%
+  filter(field == "Extra") %>% 
+  ggplot(aes(x = year, y = ratio)) +
+  geom_point() +
+  geom_smooth(se=T, method = 'loess', span = 0.50,
+              linewidth= 1,
+              color = "black",
+              fill = "grey",
+              alpha = 0.2) +
+  labs(
+    x = "",
+    y = "% du total des références") +
+  theme_minimal()
+
+ggplotly(p, tooltip = c("x","y"))
+
+```
+
+### Données
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| label: tbl-citations
+#| tbl-cap: "Données sur les journaux des documents citant la revue économique"
+#| tbl-cap-location: bottom
+#| code-fold: TRUE
+#| code-summary: "Show the code" 
+
+# Output a table for users 
 field_weak <- ref_journals %>% 
   select(journal, n, field) %>% 
   distinct() %>%
+  # sort by frequency 
   arrange(desc(n)) 
 
 DT::datatable(
@@ -424,39 +664,39 @@ DT::datatable(
 
 ```
 
+::: 
+
+Afin de confirmer ces résultats, nous avons reclassé les journaux en utilisant une classification plus stricte de l'économie. Nous avons considéré que n'importe quel journal utilisant le mot économie dans son titre est un journal d'économie. Nous avons ensuite recalculé le ratio de citations extra-disciplinaires. La tendance haussière reste la même même si (logiquement) le ratio de citations extra-disciplinaires est plus faible.
 
 
+::: {.panel-tabset}
 
-### Plot 1
-
+### Graphiques
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
-#| label: fig-citations
-#| fig.cap: "Références par discipline"
+#| label: fig-citations2
+#| fig.cap: "Références en dehors de l'économie (total, définition stricte de l'économie)"
+#| code-fold: TRUE
+#| code-summary: "Show the code" 
 
+# estimate normalized frequency 
 
-# normalize 
-
-ref_journals_normalize_weak <- ref_journals %>%
-  group_by(field, id) %>% 
+ref_journals_normalize_strong <- ref_journals %>%
+  mutate(field2 = ifelse(str_detect(journal, "[ée]conom"), "Economics", field)) %>% 
+  group_by(field2, id) %>% 
   reframe(n = n(),
           n_normalize = n / n_ref,
           n_ref = n_ref,
           year = year) %>% 
-  unique() 
+  unique %>% 
+  rename(field = field2)
 
+# estimate normalized frequency each year 
 
-field_to_keep <- ref_journals_normalize_weak %>%
-  group_by(field) %>% 
-  reframe(sum_n = sum(n_normalize)) %>% 
-  arrange(desc(sum_n)) %>% 
-  slice_max(sum_n, n = 12) %>% 
-  distinct(field)
-
-data_summary_weak <- ref_journals_normalize_weak %>%
+data_summary_strong <- ref_journals_normalize_strong %>%
   mutate(field = ifelse(field %in% field_to_keep$field, field, "Other")) %>%
   group_by(year) %>% 
   mutate(sum_by_year = sum(n_normalize)) %>%
@@ -467,47 +707,20 @@ data_summary_weak <- ref_journals_normalize_weak %>%
   group_by(field, year) %>% 
   mutate(ratio = sum_by_year_field/sum_by_year*100)
 
-field_levels <- unique(data_summary_weak$field[data_summary_weak$field != "Other"])
-color_values <- c("Other" = "lightgray", setNames(RColorBrewer::brewer.pal(length(field_levels), "Set3"), field_levels))
-
-gg <- data_summary_weak %>%
-  filter(field != "Economics") %>%
-  ggplot(aes(x = year, y = ratio, color = field, linetype = field, 
-             group = field)) +
-  geom_smooth(se = FALSE, method = 'loess', linewidth = 1, span = 0.75) +
-  labs(
-    x = "",
-    y = "% du total des références") +
-  scale_color_manual(values = color_values) +  # Apply custom color scale
-  guides(color = guide_legend(title = "Disciplines"), 
-         linetype = guide_legend(title = "Disciplines")) +
-  theme_minimal()
-
-ggplotly(gg, tooltip = c("x","y","color")) %>% 
-  config(displayModeBar = FALSE) %>% 
-  layout(xaxis = list(fixedrange = TRUE), yaxis = list(fixedrange = TRUE))
-
-```
-### Plot 2
-
-```{r}
-#| echo: FALSE
-#| warning: FALSE
-#| label: fig-citations_total
-#| fig.cap: "Références en dehors de l'économie"
-
-
-data_summary_weak2 <- data_summary_weak %>% 
+# total extra-disciplinary citations 
+ 
+data_summary_strong2 <- data_summary_strong %>% 
   mutate(field = ifelse(field == "Economics", "Intra", "Extra")) %>%
   group_by(field, year) %>% 
   reframe(ratio = sum(ratio)) %>% 
   unique 
 
+# plot 
 
-p <- data_summary_weak2 %>%
+p <- data_summary_strong2 %>%
   filter(field == "Extra") %>% 
   ggplot(aes(x = year, y = ratio)) +
-  # geom_point() +
+  geom_point() +
   geom_smooth(se=T, method = 'loess', span = 0.50,
               linewidth= 1,
               color = "black",
@@ -518,28 +731,24 @@ p <- data_summary_weak2 %>%
     y = "% du total des références") +
   theme_minimal()
 
+
 ggplotly(p, tooltip = c("x","y"))
 
 ```
 
-::: 
-
-Afin de confirmer ces résultats, nous avons reclassé les journaux en utilisant une classification plus stricte de l'économie. Nous avons considéré que n'importe quel journal utilisant le mot économie dans son titre est un journal d'économie. Nous avons ensuite recalculé le ratio de citations extra-disciplinaires. La tendance haussière reste la même même si (logiquement) le ratio de citations extra-disciplinaires est plus faible.
-
-
-::: {.panel-tabset}
-
-### Table
-
+### Données
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| label: tbl-citations2
 #| tbl-cap: "Données sur les journaux des documents citant la revue économique (définition stricte de l'économie)"
 
+# output users with field2 
 
-field_strict <- ref_journals %>% 
+field_strict <- ref_journals %>%
+  # add a stronger definition of economics 
+  mutate(field2 = ifelse(str_detect(journal, "[ée]conom"), "Economics", field)) %>% 
   select(journal, n, field2) %>% 
   distinct() %>%
   arrange(desc(n)) 
@@ -555,79 +764,21 @@ DT::datatable(
 )
 
 ```
-
-### Plot 
-
-```{r}
-#| echo: FALSE
-#| warning: FALSE
-#| message: FALSE
-#| label: fig-citations2
-#| fig.cap: "Références par discipline (définition stricte de l'économie)"
-
-
-ref_journals_normalize_strong <- ref_journals %>%
-  group_by(field2, id) %>% 
-  reframe(n = n(),
-          n_normalize = n / n_ref,
-          n_ref = n_ref,
-          year = year) %>% 
-  unique %>% 
-  rename(field = field2)
-
-data_summary_strong <- ref_journals_normalize_strong %>%
-  mutate(field = ifelse(field %in% field_to_keep$field, field, "Other")) %>%
-  group_by(year) %>% 
-  mutate(sum_by_year = sum(n_normalize)) %>%
-  group_by(field, year) %>% 
-  reframe(sum_by_year_field = sum(n_normalize),
-          sum_by_year = sum_by_year) %>% 
-  unique %>% 
-  group_by(field, year) %>% 
-  mutate(ratio = sum_by_year_field/sum_by_year*100)
-
-
-data_summary_strong2 <- data_summary_strong %>% 
-  mutate(field = ifelse(field == "Economics", "Intra", "Extra")) %>%
-  group_by(field, year) %>% 
-  reframe(ratio = sum(ratio)) %>% 
-  unique 
-
-
-p <- data_summary_strong2 %>%
-  filter(field == "Extra") %>% 
-  ggplot(aes(x = year, y = ratio)) +
-  # geom_point() +
-  geom_smooth(se=T, method = 'loess', span = 0.50,
-              linewidth= 1,
-              color = "black",
-              fill = "grey",
-              alpha = 0.2) +
-  labs(
-    x = "",
-    y = "% du total des références") +
-  theme_minimal()
-
-
-ggplotly(p, tooltip = c("x","y"))
-
-```
-
 :::
 
-# Topic modeling
+# Modélisation thématique 
 
 ## Presentation
 
-Le structural topic model [@roberts2013structural] fait partie de la famille des modèles de _topic modeling_ initié par le _Latent Dirichlet Allocation_ (LDA) [@blei2003latent]. Nous proposons ici une brève description de la famille des _topic models_ et des particularités du structural topic model.^[Voir une présentation de cette famille de modèle voir @blei2012probabilistic.]
+Le _structural topic model_ [@roberts2013structural] fait partie de la famille des modèles de modélisation de thématique initiée par le _Latent Dirichlet Allocation_ [@blei2003latent]. Nous proposons ici une brève description des caractéristiques de ces modèles et des particularités du _structural topic model_. @blei2012probabilistic présente cette famille de modèle et les spécificités du _structural topic model_ son présentés en détails dans @roberts2014structural et leur [annexe](https://scholar.harvard.edu/files/dtingley/files/ajpsappendix.pdf).
 
-### Le topic model
+### Le modèle de thématique 
 
-La deuxième grande qualité du modèle que nous utilisons est qu’il permet d’identifier l’évolution d’un sujet au cours du temps. Un sujet peut être particulièrement populaire dans les années 1970 et ne plus être discuté dans les décennies suivantes. Dans un topic model, un tel sujet aura une probabilité élevée d’appartenir aux documents des années 1970 et cette même probabilité diminuera pour les documents des décennies suivantes. Il est ainsi relativement aisé d’observer les tendances dans les idées et les thématiques de recherche au cours du temps. Ceci est d’autant plus vrai dans le cas du structured topic model. Ce dernier permet de prendre en compte les métadonnées des documents dans l'inference des topics. La distribution des topics et des mots est conditionnée sur les métadonnées. Par exemple, il est possible de modéliser la distribution des topics en fonction de l'année de publication. Plutôt que de considérer l'évolution d'un topic a posteriori, le modèle permet de prendre en compte cette évolution a priori dans l'inférence des topics.
+Les deux _outputs_ principaux d'un modèle de thématiques sont les contenus thématiques (_topic content_) et la prévalence des thématiques (_topic prevalence_). Le contenu d'une thématique est une distribution de probabilités sur le vocabulaire du corpus qui permet de décrire la thématique. La prévalence d'un document est une distribution de probabilités sur les thématiques qui permet de décrire le contenu du document.^[La modélisation de thématique peut être compris une technique de réduction de la dimensionalité d'un corpus: plutôt que de caractériser un document sur la base de tous les mots qu'il contient, un document est caractérisé par une prévalence de $K$ thèmes, $K$ étant choisi par le modélisateur. C'est d'ailleurs avec cette intention que les premières versions de la modélisation de thématiques ont été développées [@blei2012probabilistic: 80].]
 
-Les deux outputs principaux d'un _topic model_ sont les _topic content_ et les _topic prevalence_. Le _topic content_ est une distribution de probabilités sur le vocabulaire du corpus qui permet de décrire le contenu du _topic_. Le _topic prevalence_ est une distribution de probabilités sur les _topics_ qui permet de décrire le contenu du document.  Un _topic model_ peut être compris une technique de réduction de la dimensionalité d'un corpus: plutôt que de caractériser un document sur la base de tous les mots qu'il contient, un document est caractérisé par une prévalence de $K$ _topics_, $K$ étant choisi par le modélisateur. C'est d'ailleurs avec cette intention que les premières versions du _topic model_ ont été développées [@blei2012probabilistic: 80]. L'une des grandes forces du _topic model_ est qu'il propose une classification mixte des documents: un document peut être caractérisé par plusieurs _topics_ à la fois plutôt que d'associer un document à une seule catégorie.
+Pour obtenir ces distributions, la modélisation thématique est dite générative: le modèle génère des documents à partir du contenu et de la prévalence, confronte ces documents à ceux observés, et ajuste les distributions de prévalence et de contenu en conséquence. 
 
-Pour obtenir ces distributions, le _topic model_ utilise une approche générative: il génère de manière aléatoire des documents,  confronte ces documents à ceux observés, et ajuste les distributions de _topics_ et de mots en conséquence. La génération d'un document se réalise selon trois grand principes:
+La génération d'un document se réalise en trois étapes: 
 
 - Chaque topic est défini par une distribution de probabilités sur le vocabulaire du corpus ;
 - Chaque document est défini par une distribution de probabilités sur les topics ;
@@ -635,77 +786,131 @@ Pour obtenir ces distributions, le _topic model_ utilise une approche générati
   - On assigne un topic (tirée de la distribution de topics du document) ;
   - Etant donné le topic assigné, un mot est généré (tiré de la distribution de mots associée au topic).
 
-Formellement, les _topic contents_ sont $\beta_{1:K}$, où $\beta_k$ est une distribution sur le vocabulaire du corpus. La _topic prevalence_ pour un document $d$ est $\theta_d$, où $\theta_{d,k}$ est la prévalence du _topic_ $k$ dans le document $d$. Les assignations de _topics_ pour le document $d$ est noté $z_{d}$, $z_{d,n}$ est le _topic_ assigné au mot $n$ dans le document $d$. $z_{d,n}$ est tiré à partir de la distribution initiale $\theta_d$. Les mot observés sont $w_{d}$ où $w_{d,n}$ est le mot observé $n$ dans le document $d$. $w_{d,n}$ est tiré à partir de $z_{d,n}$ et de la distribution de mots associée $\beta_{1:K}$.
+Formellement, les thématiques sont $\beta_{1:K}$, où $\beta_k$ est une distribution sur le vocabulaire du corpus pour le topic $k$. $\theta_{1:D}$ est la prévalence, où $\theta_{d}$ est une distribution des thématiques dans le document $d$. Les assignations de thème pour le document $d$ sont $z_{d}$, où $z_{d,n}$ est le thème assigné au mot $n$ dans le document $d$. $z_{d,n}$ est tiré à partir de la distribution initiale $\theta_d$. Les mot observés sont $w_{d}$ où $w_{d,n}$ est le mot observé $n$ dans le document $d$.
 
 La probabilité jointe du modèle est donnée par: 
 
 $$ p(\beta_{1:K}, \theta_{1:D}, z_{1:D}, w_{1:D}) = \prod_{i=1}^{K} p(\beta_i) \prod_{d=1}^{D} p(\theta_d) \left( \prod_{n=1}^{N_d} p(z_{d,n} | \theta_d)  p(w_{d,n} | z_{d,n}, \beta_{1:K}) \right) $$
 
-L'objectif est d'estimer la probabilité jointe conditionnelle des distributions de _topics_ et de mots, des assignations de _topics_ et des mots observés sachant les mots observés (souvent appelé _posterior distribution_). Cette probabilité est donnée par:
+L'objectif est d'estimer la probabilité jointe conditionnelle des distributions de thème et de mots, des assignations de thème et des mots observés sachant les mots observés. Cette probabilité est donnée par:
 
 $$ p(\beta_{1:K}, \theta_{1:D}, z_{1:D}, w_{1:D} | w_{1:D}) = \frac{p(\beta_{1:K}, \theta_{1:D}, z_{1:D}, w_{1:D})}{p(w_{1:D})} $$
 
-Le dénominateur est la probabilité marginale des mots observés. Cette probabilité est intractable car elle nécessite de calculer la probabilité des mots observés pour toutes les assignations possibles de _topics_ et de mots.^[Pour un petit corpus de 5000 mots et 100 _topics_, par exemple, cela nécessiterait de calculer $100^{5000}$ probabilités.] En pratique, il est impossible de calculer ces distributions postérieures. Les distributions de _topics_ et de mots sont estimées par des méthodes d'inférence approximative. Deux grandes familles d'algorithmes sont utilisées. La première utilise la méthode de Monte Carlo [@griffiths2004finding]. La seconde utilise la méthode de l'inférence variationnelle [@blei2003latent]. 
 
-### Le structural topic model 
+### Le _structural topic model_
 
-Le premier et plus célèbre _topic model_ est le _Latent Dirichlet Allocation_ (LDA) [@blei2003latent]. Les développements ont principalement porté sur l'extension de ce modèle et le relâchement de ses hypothèses. Le _structural topic model_ [@roberts2013structural] permet notamment d'inclure des métadonnées dans le modèle. Concrètement, la _topic prevalence_ $\theta$ et le _topic content_ $\beta$ peuvent être conditionnés sur des métadonnées. Le modèle génératif devient: 
+Le premier et plus célèbre des modélisations de thématiques est le _Latent Dirichlet Allocation_ (LDA) [@blei2003latent]. Les développements ont principalement porté sur l'extension de ce modèle et le relâchement de ses hypothèses. Par exemple, le LDA suppose que la répartition des thématiques dans chaque document $theta_d$ suit une distribution Dirichlet. Cela implique une indépendance a priori entre les prévalences des différentes thématiques $theta_{d,k}$ dans un même document. Or, intuivement on peut imaginer deux thématiques distinctes mais proches et qui ont tendance à être discuter au sein d'un même document. 
 
-- Chaque topic est défini par une distribution de probabilités qui dépend d'un ensemble défini de métadonnées ;
-- Chaque document est défini par une distribution de probabilités sur les topics qui d'un autre ensemble défini de métadonnées ;
-- Pour chaque emplacement de mot dans un document: 
-  - On assigne un topic (tirée de la distribution de topics du document) ;
-  - Etant donné le topic assigné, un mot est généré (tiré de la distribution de mots associée au topic).
+Le _structural topic model_ [@roberts2013structural] apportent deux propriétés particulièrement intéressantes: (1) les thématiques peuvent être corrélées, (2) les prévalences $\theta_{1:D}$ et les contenu des thématiques $\beta_{1:K}$ peuvent dépendre de metadonnées (ou covariates) qui caractérisent les documents. Cette deuxième propriété est l'originalité qui donne le nom à ce modèle de thématiques. Les métadonnées peuvent "structurées" les distributions avant l'entrainement du modèle - plutôt que de considérer que chaque document partage _a priori_ la même proportion de thématiques avant l'entrainement du modèle.   
 
-- **donner les distributions**
-
+Dans un _structural topic model_, les documents du corpus sont toujours un mixte de thématiques. La prévalence d'un document $theta_d$ est toujours une distribution de thématiques mais cette prévalence dépend d'un ensemble de covariates $X$ qui caractérisent les documents $\theta_d \sim Logistic-Normal (X\beta, \Sigma))$. Pour chaque emplacement de mot dans un document, une thématique est assignée, et conditionnellement à cette thématique assignée, un mot est tiré de la distribution $\beta_k$.^[Bien que nous n'utilisons pas cette propriété du modèle, $\beta_{1:K}$ peuvent être également conditionné à une ensemble de covariates [@roberts2014structural].]
 
 ### Inférence
 
-L'estimation des paramètres du modèle est réalisée par une méthode d'inférence approximative. Le _structural topic model_ [@roberts2013structural] utilise l'algorithm de l'EM (_Expectation-Maximization_). L'algorithme EM est une méthode d'inférence qui permet d'estimer les paramètres d'un modèle probabiliste en maximisant la vraisemblance des données observées. L'algorithme EM est composé de deux étapes:
-
-- **E-step**: 
-- **M-step**:
+Dans les faits, l'estimation des paramètres d'un modèle de thématique est intractable. En particulier, $p(w_{1:D})$ est intractable car elle nécessite de calculer la probabilité des mots observés pour toutes les assignations possibles de _topics_ et de mots.^[Pour un petit corpus de 5000 mots et 100 _topics_, par exemple, cela nécessiterait de calculer pour chaque emplacement de mots $100^{5000}$ probabilités.] Les distributions $\theta$ et $\beta$ sont estimées par des méthodes d'inférences approximatives [@griffiths2004finding; @blei2003latent]. Pour estimer ces distributions, le _structural topic model_ utilise une variante de l'algorithm de l'EM (_Expectation-Maximization_). L'[annexe](https://scholar.harvard.edu/files/dtingley/files/ajpsappendix.pdf) décrit en détails leur approche et leur implémentation sur `R`.
 
 
-
-## Préprocessing 
-
+## Pré-traitement du texte 
 
 Dans cette section, nous détaillons les étapes suivies pour le prétraitement des données textuelles en vue de leur utilisation dans un _topic model_.
 
+Nous avons appliqué plusieurs filtres afin de limiter l'analyse aux documents pertinente :
 
-Nous avons appliqué plusieurs filtres afin de limiter l'analyse articles pertinents :
+- Inclusion uniquement des documents publiés entre 1969 et 2024, période pour laquelle des résumés sont systématiquement disponibles ;
+- Exclusion des documents ne contenant pas de résumé en français (données manquantes);
+- Exclusion des documents contenant un résumé en anglais. La detection de la langue a été réalisée via la bibliothèque `cld2` de `R`) ;
+- Nous avons enfin conservé uniquement les articles scientifiques, les comptes rendus et textes sulbaternes ont été supprimés.
 
-- Inclusion uniquement des articles publiés entre 1969 et 2024, période pour laquelle des résumés sont systématiquement disponibles ;
-- Exclusion des articles ne contenant pas de résumé en français (détection de la langue réalisée via la bibliothèque `cld2` de `R`) ;
-- Conservation des articles scientifiques uniquement (varia ou numéro spécial).
+Un pré-nettoyage des résumés a également été réalisé, notamment pour retirer les JEL codes qui apparaissent en fin de résumé après 1994. Enfin, nous avons fusionné le titre et les résumés en une seule variable textuelle, `text`, le principal _input_ du modèle de thématique.
 
-Entre 1969 et 2024, 2599 documents possèdent un résumé en français. La @fig-distribution-abstract montre la distribution des résumés par année sur la période. 
+```{r}
+#| echo: TRUE
+#| eval: FALSE 
+#| warning: FALSE
+#| message: FALSE
+
+# this script 
+
+# load data
+documents <- readRDS(here(clean_corpus_path, "re_metadata_1950_2024.rds")) 
+authors <- read_xlsx(here(clean_corpus_path, "re_authors_1950_2024_clean.xlsx"))
+
+# join corpus and authors info 
+
+# select relevant authors information 
+authors_info_to_join <- authors %>%
+  select(id_document,
+         authors,
+         gender)
+
+# join 
+documents_with_authors <- documents %>% 
+  left_join(authors_info_to_join, by = c("id" = "id_document"))
+
+# prepare covariates and text for stm 
+  
+df_text <- documents_with_authors %>% 
+  # create a dummy variable has female 
+  group_by(id) %>% 
+  mutate(has_female = as.integer(any(gender == "F"))) %>% 
+  # nest author 
+  group_by(id) %>%
+  mutate(authors = list(authors)) %>%
+  # remove duplicate created by joining  
+  select(-gender) %>% 
+  unique %>%
+  # keep relevant variables 
+  select(id, authors, title, abstract_fr, abstract_en, year, has_female, type) %>%
+  # FILTERING 
+  filter(!is.na(abstract_fr) & !abstract_fr == "", # we keep text with a french abstract
+         !is.na(has_female), # only text with gender identified (few lines removed)
+         year %in% c(1969:2024), # safety: only text after 1969 (date of abstract in re)
+         type %in% c("varia", "numéro spécial", "") # only scientific articles (either varia or special issue)
+         ) %>% 
+  # remove english abstract in french abstracts 
+  mutate(language = cld2::detect_language(abstract_fr, plain_text = TRUE)) %>%
+  filter(language == "fr" | is.na(language)) %>% 
+  # create a dummy variable is_varia 
+  mutate(is_varia = ifelse(type == "varia", 1, 0)) %>% 
+  # CLEANING abstract 
+  group_by(id) %>% 
+  mutate(
+         # remove double space
+         abstract_fr = str_squish(abstract_fr),
+         abstract_fr = str_remove_all(abstract_fr, "^[Rr]ésumé") %>% str_trim(.),
+         # remove anything after "Classification  JEL"
+         abstract_fr = str_remove_all(abstract_fr, "Classification JEL.*$"),
+         abstract_fr = str_remove_all(abstract_fr, "JEL [Cc]ode(s)?.*$"),
+         abstract_fr = str_remove_all(abstract_fr, "JEL [Cc]lassification.*$"),
+         abstract_fr = str_remove_all(abstract_fr, "(JEL : D11, L13, Q42.)|(Classification jel : A14, B10, F13)"),
+         ) %>%
+  mutate(text = paste(title, ".", abstract_fr)) %>% 
+  ungroup %>% 
+  unique
+
+
+saveRDS(df_text, here(intermediate_data_path, "df_text.rds"), compress = TRUE)
+ 
+```
 
 ```{r}
 #| echo: FALSE
+df_text <- readRDS(here(intermediate_data_path, "df_text.rds"))
+```
+
+
+Entre 1969 et 2024, `r nrow(df_text)` documents possèdent un résumé en français. La @fig-distribution-abstract montre la distribution des résumés par année sur la période. 
+
+
+```{r}
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
 #| label: fig-distribution-abstract
 #| fig.cap: "Distribution des résumés par année"
 
-corpus <- readRDS(here(clean_corpus_path, "re_metadata_1950_2024.rds"))
+df_text <- readRDS(here(intermediate_data_path, "df_text.rds"))
 
-df_text <- corpus %>%
-  filter(
-    !is.na(abstract_fr),
-    #only text with abstract!is.na(has_female),
-    # only text with gender identified
-    year %in% c(1969:2024),
-    # only text after 1969 (introduction of abstract in re)
-    type %in% c("varia", "numéro spécial")
-  ) %>% #only scientific articles (either varia or special issue)
-  mutate(is_varia = ifelse(type == "varia", 1, 0)) %>%
-  # filter english abstract
-  mutate(language = cld2::detect_language(abstract_fr, plain_text = TRUE)) %>%
-  filter(language == "fr") %>%
-  ungroup 
 
 gg <- df_text %>% 
   count(year) %>% 
@@ -723,59 +928,380 @@ plotly::ggplotly(gg, tooltip = "text") %>%
 ```
 
 
-
 La tokenization a été réalisés grâce à la bibliothèque `spacyr` et  de son modèle français `fr_core_news_lg`. Les tokens sont généralement des unigrams mais nous avons également inclu des bigrams (deux mots consécutifs) pour conserver des associations de mots pertinentes (i.e "politique monétaire"). Nous avons conservé les bigram avec un score PMI important La PMI ou _Pointwise Mutual Information_ se définit comme suit:
 
 $$ PMI(w_1, w_2) = \log\left( \frac{P(w_1, w_2)}{P(w_1)P(w_2)} \right) $$
 Le PMI estime les chances d'observer deux mots ensemble par rapport à la probabilité d'observer ces mots indépendamment. Un PMI positif indique que les mots sont plus souvent observés ensemble que séparément. Nous avons conservé les bigrams qui apparaissent plus de 10 fois dans le corpus et présentant un PMI supérieur à 3. 
 
-En plus des nettoyages habituels (conversion en minuscules, suppression de certains caractères spéciaux et des chiffres, nous avons également appliqué un filtre pour supprimer les mots rarement utilisés. L'intuition de ce filtrage est que des mots rarement utilisés ne sont pas pertinents pour la modélisation de thèmes. Nous avons conservé les mots dont la fréquence dans le corpus dépasse un certain treshold. Ce treshold se définit comme un pourcentage de la taille du corpus : 0.1%, 0.3%, 0.5%, 0.7% et 1%. Etant que nous avons `r nrow(df_text)` documents, cela équivaut à une fréquence de`r nrow(df_text)*0.001`, `r nrow(df_text)*0.003`, `r nrow(df_text)*0.005`, `r nrow(df_text)*0.007`, `r nrow(df_text)*0.01` respectivement.
+
+```{r}
+#| echo: TRUE
+#| eval: FALSE 
+
+spacy_initialize("fr_core_news_lg") 
+
+parsed <- df_text %>%
+  mutate(text = str_replace_all(text, "’", "'") %>% # problematic character for lemmatisation
+           tolower(),
+         text = str_trim(text, "both")) %>%
+  pull(text) %>%
+  spacyr::spacy_parse(multithread = TRUE)
+
+id <- df_text %>% 
+  distinct(id) %>% 
+  ungroup %>% 
+  mutate(doc_id = paste0("text", 1:n()))
+
+parsed <- parsed %>% 
+  left_join(id) %>% 
+  select(-doc_id)
+
+
+saveRDS(parsed, here(intermediate_data_path, "parsed.rds"), compress = TRUE)
+
+# FILTERING TOKENS 
+
+parsed <- readRDS(here(intermediate_data_path, "parsed.rds"))
+
+# prepare stop_words
+stop_words <- bind_rows(get_stopwords(language = "fr", source = "stopwords-iso"),
+                        get_stopwords(language = "fr", source = "snowball")) %>% 
+  distinct(word) %>% 
+  pull(word)
+
+uninformative_words <- c(
+  "the",
+  "of",
+  "and",
+  "do",
+  "not",
+  "résumé", 
+  "article",
+  "analyse",
+  "analyser",
+  "analysons",
+  "analysent",
+  "approche",
+  "étude",
+  "étudie",
+  "étudions",
+  "étudient",
+  "montrons",
+  "montrer",
+  "montre",
+  "montrent",
+  "permettre",
+  "permet",
+  "permettent",
+  "proposer",
+  "propose",
+  "proposons",
+  "proposent",
+  "utiliser",
+  "mettre",
+  "présente",
+  "présentons",
+  "présenter",
+  "jel",
+  "codes",
+  "role",
+  "rôle"
+)
+
+custom_stop_words <- c(stop_words, uninformative_words) %>% 
+  unique
+
+
+parsed_filtered <- parsed %>%
+  # adjust lemma 
+  # mutate(lemma = ifelse(str_detect(lemma, "priver"), "privé", lemma),
+  #        lemma = ifelse(str_detect(token, "sous"), "sous", lemma)) %>% 
+  # filter empty tokens 
+  filter(!pos %in% c("PUNCT", "SYM", "SPACE"),
+         !token %in% c("-", "δ", "α", "σ", "γ", "東一"),
+         !str_detect(token, "^\\d+$")) %>%
+  # remove pronoms 
+  mutate(token = str_remove_all(token, "^[ld]'"),
+         token = str_remove_all(token, "[[:punct:]]")) %>%
+  # remove single letter 
+  filter(str_detect(token, "[[:letter:]]")) %>%
+  # create bigram 
+  group_by(id, sentence_id) %>%
+  mutate(bigram = ifelse(token_id < lead(token_id), str_c(token, lead(token), sep = "_"), NA)) %>% 
+         #trigram = ifelse(token_id + 1 < lead(token_id, 2), str_c(token, lead(token), lead(token, 2), sep = "_"), NA)) %>%
+  ungroup() %>%
+  # remove stopwords 
+  filter(!token %in% custom_stop_words)
+
+parsed_filtered <- parsed %>%
+  # Count original ids
+  mutate(original_count = n_distinct(id)) %>% 
+  # Filter empty tokens and track removed ids
+  filter(!pos %in% c("PUNCT", "SYM", "SPACE")) %>% 
+  mutate(after_filter1 = n_distinct(id)) %>%
+  { message("Doc removed after first filter: ", unique(.$original_count) - unique(.$after_filter1)); . } %>% 
+  filter(!token %in% c("-", "δ", "α", "σ", "γ", "東一")) %>% 
+  mutate(after_filter2 = n_distinct(id)) %>%
+  { message("Doc removed after second filter: ", unique(.$after_filter2) - unique(.$after_filter1)); . } %>%
+  filter(!str_detect(token, "^\\d+$")) %>%
+  mutate(after_filter3 = n_distinct(id)) %>%
+  { message("Doc removed after second filter: ", unique(.$after_filter3) - unique(.$after_filter2)); . } %>%
+  # Remove pronouns and special characters
+  mutate(token = str_remove_all(token, "^[ld]'"),
+         token = str_remove_all(token, "[[:punct:]]")) %>%
+  # Filter single letters and stopwords
+  filter(str_detect(token, "[[:letter:]]")) %>%
+  mutate(after_filter4 = n_distinct(id)) %>%
+  { message("Doc removed after second filter: ", unique(.$after_filter3) - unique(.$after_filter4)); . } %>%
+  filter(!token %in% custom_stop_words) %>%
+  mutate(after_filter5 = n_distinct(id)) %>%
+  { message("Doc removed after second filter: ", unique(.$after_filter5) - unique(.$after_filter4)); . } %>%
+  # Create bigrams
+  group_by(id, sentence_id) %>%
+  mutate(bigram = ifelse(token_id < lead(token_id), str_c(token, lead(token), sep = "_"), NA)) %>%
+  ungroup()
+
+
+bigrams <- parsed_filtered %>% 
+  select(id, sentence_id, token_id, bigram) %>% 
+  filter(!is.na(bigram)) %>% 
+  mutate(window_id = 1:n()) %>%
+  add_count(bigram) %>% 
+  filter(n > 10) %>% 
+  separate(bigram, c("word_1", "word_2"), sep = "_") %>% 
+  filter(if_all(starts_with("word"), ~ ! . %in% custom_stop_words))
+
+bigram_pmi_values <- bigrams %>% 
+  pivot_longer(cols = starts_with("word"), names_to = "rank", values_to = "word") %>% 
+  mutate(word = paste0(rank, "_", word)) %>% 
+  select(window_id, word, rank) %>% 
+  widyr::pairwise_pmi(word, window_id) %>% 
+  arrange(item1, pmi) %>% 
+  filter(str_detect(item1, "word_1")) %>%
+  mutate(across(starts_with("item"), ~str_remove(., "word_(1|2)_"))) %>% 
+  rename(word_1 = item1,
+         word_2 = item2,
+         pmi_bigram = pmi) %>% 
+  group_by(word_1) %>% 
+  mutate(rank_pmi_bigram = 1:n()) 
+
+bigrams_to_keep <- bigrams %>% 
+  left_join(bigram_pmi_values) %>% 
+  filter(pmi_bigram > 3) %>%
+  mutate(bigram = paste0(word_1, "_", word_2)) %>% 
+  distinct(bigram) %>% 
+  mutate(keep_bigram = TRUE)
+
+parsed_final <- parsed_filtered %>% 
+  left_join(bigrams_to_keep) %>% 
+  mutate(token = if_else(keep_bigram, bigram, token, missing = token),
+         token = if_else(lag(keep_bigram), lag(bigram), token, missing = token),
+         token_id = if_else(lag(keep_bigram), token_id - 1, token_id, missing = token_id)) %>% 
+  distinct(id, sentence_id, token_id, token)
+
+term_list <- parsed_final %>% 
+  rename(term = token)
+
+saveRDS(term_list, here(intermediate_data_path, "term_list.rds"))
+term_list <- readRDS(here(intermediate_data_path, "term_list.rds"))
+
+```
+
+
+En plus des nettoyages habituels (conversion en minuscules, suppression de certains caractères spéciaux et des chiffres, nous avons également appliqué un filtre pour supprimer les mots rarement utilisés. L'intuition de ce filtrage est que des mots rarement utilisés ne sont pas pertinents pour la modélisation de thèmes. Nous avons conservé les mots dont la fréquence dans le corpus dépasse un certain treshold. Ce treshold se définit comme un pourcentage de la taille du corpus : 0.1%, 0.3%, 0.5%, 0.7% et 1%. Etant que nous avons `r nrow(df_text)` documents, cela équivaut à une fréquence de `r nrow(df_text)*0.001`, `r nrow(df_text)*0.003`, `r nrow(df_text)*0.005`, `r nrow(df_text)*0.007`, `r nrow(df_text)*0.01` respectivement.
+
+```{r}
+#| echo: TRUE
+#| eval: FALSE 
+
+# create stm objects diff pre-processing
+
+corpora_in_dfm <- list()
+corpora_in_stm <- list()
+
+treshsholds <- c(0.001, 0.003, 0.005, 0.007, 0.01)
+
+for (treshold in treshsholds) {
+
+terms_frequency <- term_list %>%
+  count(term, name = "frequency") %>%
+  filter(frequency <= distinct(term_list, id) %>% 
+           nrow() * treshold) 
+
+
+#remove words 
+terms_list_filtered <- term_list %>%
+  anti_join(terms_frequency, by = "term")
+
+#transform list of terms into stm object 
+corpus_in_dfm <- terms_list_filtered %>%
+  add_count(term, id) %>%
+  cast_dfm(id, term, n)
+
+treshold <- treshold %>% as.character()
+
+
+# dfm object 
+corpora_in_dfm[[treshold]] <- corpus_in_dfm
+
+
+# stm object with covariate 
+metadata <- terms_list_filtered %>%
+  select(id) %>% 
+  left_join(df_text, by = "id") %>% 
+  mutate(year = as.numeric(year)) %>% 
+  distinct(id, text, year, has_female, is_varia) %>%
+  filter(!is.na(text))
+
+corpus_in_stm <- quanteda::convert(corpus_in_dfm, to = "stm",  docvars = metadata)
+
+corpora_in_stm[[treshold]] <- corpus_in_stm
+
+}
+
+saveRDS(corpora_in_dfm, here(intermediate_data_path, "corpora_in_dfm.rds"))
+saveRDS(corpora_in_stm, here(intermediate_data_path, "corpora_in_stm.rds"))
+
+
+```
+
+
 
 ## Choix de K et du prétraitement
 
-La prochaine section vise à déterminer le nombre de thèmes optimal du topic model, $K$, et le prétraitement optimal.
+La prochaine section explique notre méthode pour déterminer $K$, le nombre de thèmes optimal de la modélisation thématique.
+
+Pour déterminer $K$, nous avons lancé une série de _correlated topic models_ [@blei2006correlated], le topic par défaut de la bibliothèque `stm`. Nous avons choisi 10 valeurs de $K$ parmi les valeurs suivantes: 10, 30, 50 ... 190. Pour chaque valeur de $K$, nous avons estimé 5 modèles pour les 5 prétraitements différents, soit au total 50 modèles.  
+
+```{r}
+#| echo: TRUE
+#| eval: FALSE 
 
 
-Pour déterminer $K$, nous avons lancé une série de _correlated topic models_ [@blei2006correlated], le topic par défaut de la bibliothèque `stm`. Nous avons choisi K parmi les valeurs suivantes: 10, 30, 50 ... 190. Pour chaque valeur de K, nous avons estimé le modèle pour les 5 différents prétraitements.
+#' K evaluation 
+#' to start the session open: 
+library(stm)
+library(future)
+library(furrr)
+library(tidyverse)
+
+corpora_in_stm <- readRDS(here::here(intermediate_data_path, "corpora_in_stm.rds"))
+
+#prepare furrr parallélisation
+
+nb_cores <- availableCores() * 3/4
+plan(multisession, workers = nb_cores)
+
+#run multiple correlated topic models 
+
+seed <- 123
+
+many_stm <- tibble::tibble(
+  K = seq(10, 200, by = 20),
+  preprocessing = list(names(corpora_in_stm))) %>%
+  tidyr::unnest(cols = c(K, preprocessing)) %>%
+  dplyr::mutate(st_models = future_map2(
+    K,
+    preprocessing,
+    ~ {
+      prepped_docs <- corpora_in_stm[[.y]]
+      stm::stm(
+        documents = prepped_docs$documents,
+        vocab = prepped_docs$vocab,
+        K = .x,
+        init.type = "Spectral",
+        max.em.its = 800,
+        verbose = FALSE,
+        seed = seed
+      )
+    },
+    .progress = TRUE,
+    .options = furrr_options(seed = seed)
+  ))
+
+saveRDS(many_stm, here::here(intermediate_data_path, "many_stm.rds"), compress = TRUE)
+
+```
 
 
-Nous avons calculé la cohérence sémantique, la _FREX_ et la _heldout likelihood_ pour chacune de ces combinaisons. La cohérence sémantique mesure la similarité entre les mots d'un thème [@mimno2011optimizing]. Similaire à la PMI dans l'esprit, la cohérence sémantique mesure la probabilité de voir deux mots ensemble dans un thème. A partir d'une liste de $M$ mots les plus probables par topic, la cohérence d'un topic $k \in K$ est calculée comme suit:
+Il n'existe pas de choix non ambigu de $K$. Ce dernier dépends essentiellement de la question de recherche et d'une évaluation qualitative de différents modèles. Plusieurs métriques quantitatives peuvent cependant aider à restreindre le choix parmi les valeurs de $K$ possibles. Nous avons utilisés deux métriques: la cohérence sémantique, la _FREX_ et la cohérence sémantique pour chacune de ces combinaisons. 
+
+La cohérence sémantique mesure la similarité entre les mots d'un thème [@mimno2011optimizing]. Similaire à la PMI dans l'esprit, la cohérence sémantique mesure la probabilité de voir deux mots ensemble dans un thème. A partir d'une liste de $M$ mots les plus probables par topic, la cohérence d'un topic $k \in K$ est calculée comme suit:
 
 $$C_k = \sum_{i = 2}^{M} \sum_{j=1}^{i-1} \log\left( \frac{D(w_{i,k}, w_{j,k}) + 1}{D(w_{j,k})} \right)$$
-Où $D(w_{i}, w_{j})$ est le nombre de documents où les mots $w_{i,k}$ et $w_{j,k}$ apparaissent ensemble au moins une fois et $D(w_{j})$ est le nombre de documents où le mot $w_{j,k}$ apparaît au moins une fois. $M$ est fixé à 10 par défaut et nous avons utilisé cette valeur dans nos calculs. Plus la cohérence est élevée, plus les mots d'un thème ont tendance à apparaître ensemble. Plus $K$ est petit, plus la cohérence d'un topic $k$ est elevé. 
+Où $D(w_{i}, w_{j})$ est le nombre de documents où les mots $w_{i,k}$ et $w_{j,k}$ apparaissent ensemble au moins une fois et $D(w_{j})$ est le nombre de documents où le mot $w_{j,k}$ apparaît au moins une fois. $M$ est fixé à 10 par défaut et nous avons utilisé cette valeur dans nos calculs. Plus la cohérence est élevée, plus les mots d'un thème ont tendance à apparaître ensemble. Plus $K$ est grand, moins la cohérence d'un topic $k$ est elevé. 
 
-La mesure _FREX_ (ou FREquent EXclusivity) vise à évaluer l'importance d'un mot $w$ dans un thème $k$, en tenant compte à la fois de sa fréquence et de son exclusivité [@bischof2012summarizing]. Elle est définie par la formule suivante :
+La _FREX_ (ou FREquent EXclusivity) vise à évaluer l'importance d'un mot $w$ dans un thème $k$, en tenant compte à la fois de sa fréquence et de son exclusivité [@bischof2012summarizing]. Elle est définie par la formule suivante :
 
 
 $$FREX(w, k) = \left(\frac{w}{F} + \frac{1 - w}{E}\right)^{-1}$$ 
 
 Avec $F$ est la fréquence du mot $w$ dans le thème $k$ et $E$ est l'exclusivité du mot $w$ dans le thème $k$. L'exlusivité est elle-même calculée comme la fréquence du mot $w$ dans le thème $k$ divisée par la fréquence du mot $w$ dans l'ensemble des thèmes. $w$ est une variable pondérant l'importance de la fréquence. $w$ est fixé à $0.7$ par défaut et nous avons utilisé cette valeur dans nos calculs. Plus la FREX est élevée, plus le mot est important pour le thème. Plus $K$ est élevé, plus la FREX d'un topic $k$ est elevé.
 
-La @fig-coherence-exclusivity-heldout estime la _FREX_ et l'exlusivité pour différents $K$ et pour différents prétraitements. Nous avons utilisé la bibliothèque `stm` pour estimer ces métriques, respectivement les fonctions `stm::semanticCoherence`, `stm::exclusivity`. Ces résultats indiquent que, quelque soit le prétraitement, un nombre de thèmes de 50 semble être un bon compromis entre la cohérence sémantique et la _FREX._. A noter que plus le traitement est restrictif, plus le vocabulaire est faible (i.e le nombre de mots unique), ce qui peut expliquer la baisse de la cohérence sémantique et de la _FREX_ pour les prétraitements les plus restrictifs.  
+```{r}
+#| echo: TRUE
+#| eval: FALSE 
+
+many_stm <- readRDS(here::here(intermediate_data_path, "many_stm.rds"))
+corpora_in_stm <- readRDS(here(intermediate_data_path, "corpora_in_stm.rds"))
+
+# estimate exclusivity and coherence 
+
+# in this code, we also estimate 3 others metrics implemented in the stm package 
+
+evaluation_result <- many_stm %>%
+  mutate(corpus_in_stm = corpora_in_stm, .by = K) %>%
+  mutate(
+    heldout = map(corpus_in_stm, ~ make.heldout(.x$documents, .x$vocab)),
+    exclusivity = map(st_models, exclusivity),
+    semantic_coherence = map2(
+      st_models,
+      corpus_in_stm,
+      ~ semanticCoherence(.x, .y$documents)
+    ),
+    eval_heldout = map2(st_models, heldout, ~ eval.heldout(.x, .y$missing)),
+    residual = map2(st_models, corpus_in_stm, ~ checkResiduals(.x, .y$documents)),
+    bound = map_dbl(st_models, ~ max(.x$convergence$bound)),
+    lfact = map_dbl(st_models, ~ lfactorial(.x$settings$dim$K)),
+    lbound = bound + lfact
+  ) %>%
+  reframe(
+    K,
+    preprocessing,
+    heldout = map_dbl(eval_heldout, "expected.heldout"),
+    residual = map_dbl(residual, "dispersion"),
+    semantic_coherence = map_dbl(semantic_coherence, mean),
+    exclusivity = map_dbl(exclusivity, mean),
+    lbound,
+  )
+ 
+
+# intermediate saving
+
+saveRDS(evaluation_result, here(intermediate_data_path, "evaluation_result.rds"), compress = TRUE)
+
+```
 
 
-Nous avons ensuite examinés les topics models pour chaque prétraitement et nous avons décidé de retenir un prétraitement avec un seuil de 0.003. Comme le lecteur peut observer dans les plots @fig-topic-0.03, @fig-topic-0.005 et @fig-topic-0.007, les différences entre les prétraitements sont minimes et nous avons choisi de garder le prétraitement le moins restrictif pour un même niveau de cohérence et de _FREX_. 
+Les @fig-coherence-exclusivity-line et @fig-coherence-exclusivity-dots estime la _FREX_ et l'exlusivité pour différents $K$ et pour différents prétraitements. Nous avons utilisé la bibliothèque `stm` pour estimer ces métriques, respectivement les fonctions `stm::semanticCoherence`, `stm::exclusivity`. Ces résultats indiquent que, quelque soit le prétraitement, un nombre de thèmes de 50 semble être un bon compromis entre la cohérence sémantique et la _FREX._. 
 
-
-
+A noter que plus le traitement est restrictif, plus le vocabulaire est faible (i.e le nombre de mots unique), ce qui peut expliquer la baisse de la cohérence sémantique et de la _FREX_ pour les prétraitements les plus restrictifs.  
 
 ::: {.panel-tabset}
 
-### Plot 1 
+### Graphiques 
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
-#| label: fig-coherence-exclusivity-heldout
-#| fig.cap: "Coherence et FREX pour différents nombres de topics"
+#| label: fig-coherence-exclusivity-line
+#| fig.cap: "Coherence et FREX pour différents nombres de topics (moyenne)"
 
 
 evaluation_result <- readRDS(here(intermediate_data_path, "evaluation_result.rds"))
 
-
 # plotting general metrics and choose a preprocessing treshold 
-
 
 k_metric_summary <- evaluation_result %>%
   rename(`Heldout` = heldout) %>%
@@ -803,10 +1329,108 @@ k_metric_summary %>%
 
 ```
 
-### 0.001 
+```{r}
+#| echo: FALSE
+#| label: fig-coherence-exclusivity-dots
+#| fig.cap: "Coherence et FREX pour différents nombres de topics (moyenne)"
+
+chosen_preprocessing <- evaluation_result %>%
+  filter(preprocessing  == "0.003")
+
+chosen_preprocessing %>%
+  select(K, exclusivity, semantic_coherence) %>%
+  unnest(cols = c()) %>%
+  mutate(K = as.factor(K)) %>%
+  ggplot(aes(semantic_coherence, exclusivity, color = K)) +
+  geom_point(size = 5, alpha = 0.7) +
+  scale_color_brewer(palette = "Paired") +
+  labs(
+    x = "Semantic coherence",
+    y = "Exclusivity",
+    title = "Comparing exclusivity and semantic coherence",
+    subtitle = "Models with fewer topics have higher semantic coherence but lower exclusivity"
+  ) +
+  theme_minimal()
+```
 
 ```{r}
 #| echo: FALSE
+#| label: fig-coherence-exclusivity-dotsbytopics
+#| fig.cap: "Coherence et FREX pour différents nombres de topics (par thématique)"
+
+corpora_in_stm <- readRDS(here(intermediate_data_path, "corpora_in_stm.rds"))
+many_stm <- readRDS(here::here(intermediate_data_path, "many_stm.rds"))
+
+exclusivity_coherence_by_topic <- many_stm %>%
+  mutate(corpus_in_stm = corpora_in_stm, .by = K) %>%
+  filter(preprocessing == "0.003") %>%
+  filter(K %in% c(30, 50, 70)) %>%
+  mutate(
+    exclusivity = map(st_models, exclusivity),
+    coherence = map2(
+      st_models,
+      corpus_in_stm,
+      ~ semanticCoherence(.x, .y$documents)
+    )
+  ) %>% reframe(
+    K,
+    coherence = map(coherence, function(coherence) {
+      tibble(topic = 1:length(coherence), coherence = coherence)
+    }),
+    exclusivity = map(exclusivity, function(exclus) {
+      tibble(exclusivity = exclus)
+    })
+  ) %>%
+  unnest(cols = c(coherence, exclusivity))
+
+exclusivity_coherence_by_topic %>%
+  select(K, exclusivity, coherence) %>%
+  unnest(cols = c()) %>%
+  mutate(K = as.factor(K)) %>%
+  ggplot(aes(coherence, exclusivity, color = K)) +
+  geom_point(size = 5, alpha = 0.7) +
+  labs(
+    x = "Semantic coherence",
+    y = "Exclusivity",
+    title = "Comparing exclusivity and semantic coherence",
+    subtitle = "Models with fewer topics have higher semantic coherence but lower exclusivity"
+  ) +
+  theme_minimal()
+```
+
+### Données
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| label: tbl-evaluation
+#| tbl-cap: "Métriques d'évaluation"
+
+table_exclusivity_coherence <- evaluation_result %>% 
+  select(K, preprocessing, semantic_coherence, exclusivity)
+
+DT::datatable(
+  table_exclusivity_coherence,
+  extensions = 'Buttons',
+  options = list(
+    dom = 'Blfrtip',
+    buttons = c('excel', 'csv'),
+    pageLength = 10
+  )
+)
+
+``` 
+
+:::
+
+Nous avons ensuite examinés les topics models pour chaque prétraitement et nous avons décidé de retenir un prétraitement avec un seuil de 0.003. Comme le lecteur peut observer dans les graphiques ci-dessous, les différences entre les prétraitements sont relativement minimes et nous avons choisi de garder un prétraitement à 0.003, le moins restrictif pour un même niveau de cohérence et de _FREX_. 
+
+::: {.panel-tabset}
+
+### Modèle à 0.001 
+
+```{r}
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
 #| label: fig-topic-0.001
@@ -814,13 +1438,11 @@ k_metric_summary %>%
 #| fig.height: 10
 #| fig.width: 10
 
-many_stm <- readRDS(here::here(intermediate_data_path, "many_stm.rds"))
-
 structured_topic_model <- many_stm %>% 
   filter(preprocessing == "0.001" & K == 50) %>% 
   pull(3) %>% .[[1]]
 
-label_topic <- labelTopics(structured_topic_model, n = 10)
+label_topic <- labelTopics(structured_topic_model, n = 5)
 
 top_terms <- label_topic %>% .[[1]] %>% 
   as_tibble() %>% 
@@ -865,10 +1487,10 @@ gamma_mean %>%
 
 ``` 
 
-### 0.003
+### Modèle à 0.003 
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
 #| label: fig-topic-0.03
@@ -881,7 +1503,7 @@ structured_topic_model <- many_stm %>%
   pull(3) %>% .[[1]]
 
 
-label_topic <- labelTopics(structured_topic_model, n = 10) 
+label_topic <- labelTopics(structured_topic_model, n = 5) 
 
 top_terms <- label_topic %>% .[[1]] %>% 
   as_tibble() %>% 
@@ -925,10 +1547,11 @@ gamma_mean %>%
   )
 
 ```
-### 0.005 
+
+### Modèle à 0.005 
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
 #| label: fig-topic-0.005
@@ -941,7 +1564,7 @@ structured_topic_model <- many_stm %>%
   pull(3) %>% .[[1]]
 
 
-label_topic <- labelTopics(structured_topic_model, n = 10) 
+label_topic <- labelTopics(structured_topic_model, n = 5) 
 sage_label_topics <- sageLabels(structured_topic_model)
 
 top_terms <- label_topic %>% .[[1]] %>% 
@@ -987,10 +1610,10 @@ gamma_mean %>%
 
 ```
 
-### 0.007 
+### Modèle à 0.007 
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
 #| label: fig-topic-0.007
@@ -1003,7 +1626,7 @@ structured_topic_model <- many_stm %>%
   pull(3) %>% .[[1]]
 
 
-label_topic <- labelTopics(structured_topic_model, n = 10) 
+label_topic <- labelTopics(structured_topic_model, n = 5) 
 sage_label_topics <- sageLabels(structured_topic_model)
 
 top_terms <- label_topic %>% .[[1]] %>% 
@@ -1050,10 +1673,10 @@ gamma_mean %>%
 ```
 
 
-### 0.01
+### Modèle à 0.01
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
 #| label: fig-topic-0.01
@@ -1066,7 +1689,7 @@ structured_topic_model <- many_stm %>%
   pull(3) %>% .[[1]]
 
 
-label_topic <- labelTopics(structured_topic_model, n = 10) 
+label_topic <- labelTopics(structured_topic_model, n = 5) 
 sage_label_topics <- sageLabels(structured_topic_model)
 
 top_terms <- label_topic %>% .[[1]] %>% 
@@ -1112,45 +1735,116 @@ gamma_mean %>%
 
 ```
 
-
 ::: 
 
 
-## The structured topic model 
+## Le modèle 
 
+Nous avons inclus trois covariates: l'année de publication des articles, une variable de genre, `has_female` et une variable sur le type de publication `is_varia`. `has_female` est une variable muette qui indique si un article comprend une auteure `is_varia` est une variable muette qui indique si un article est un varia (ou sinon un numéro spécial) et nous permettra d'analyser la politique éditoriale de la revue. 
 
-Nous avons inclus l'année de publication des articles, une variable de genre, `has_female` et une variable sur le type de publication `is_varia`. `has_female` est une variable muette qui indique si un article comprend un auteur féminin. `is_varia` est une variable muette qui indique si un article est un varia (ou sinon un numéro spécial) et nous permettra d'analyser la politique éditoriale de la revue. 
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
+#| eval: FALSE 
+
+library(tidyverse)
+library(stm) 
+
+#' Running Topic model
+corpus_in_stm <- readRDS(here::here(intermediate_data_path, "corpus_in_stm.rds")) 
+
+#run a structured topic model with data as covariate
+
+# formula 
+vars <- corpus_in_stm$meta %>%
+  select(has_female, is_varia) %>%
+  colnames()
+
+formula_str <- paste("~", paste(vars, collapse = " + "), "+ s(year)")
+formula_obj <- as.formula(formula_str)
+
+# stm 
+
+seed <- 123
+
+structured_topic_model <-
+  stm(
+    documents = corpus_in_stm$documents,
+    vocab = corpus_in_stm$vocab,
+    prevalence = formula_obj,
+    data = corpus_in_stm$meta,
+    K = 50,
+    init.type = "Spectral",
+    verbose = TRUE,
+    seed = seed
+  )
+
+saveRDS(structured_topic_model, here::here(intermediate_data_path, "structured_topic_model.rds"))
+
+
+# save distributions in separated tibbles 
+
+label_topic <- labelTopics(structured_topic_model, n = 10) 
+
+meta <- corpus_in_stm$meta %>% 
+  mutate(document = row_number()) 
+
+top_terms_prob <- label_topic %>% .[[1]] %>% 
+  as_tibble() %>% 
+  reframe(topic_label_prob = pmap_chr(., ~ paste(c(...), collapse = ", "))) %>% 
+  mutate(topic = row_number()) 
+
+top_terms_frex <- label_topic %>% .[[2]] %>% 
+  as_tibble() %>% 
+  reframe(topic_label_frex = pmap_chr(., ~ paste(c(...), collapse = ", "))) %>% 
+  mutate(topic = row_number()) 
+
+gamma <- tidy(structured_topic_model,
+     matrix = "gamma") %>% 
+  left_join(meta) %>% 
+  left_join(top_terms_prob, by = "topic") %>% 
+  left_join(top_terms_frex, by = "topic") 
+
+
+beta <- tidy(structured_topic_model, matrix = "beta")
+frex <- tidy(structured_topic_model, matrix = "frex")
+
+saveRDS(gamma, here(intermediate_data_path, "gamma.rds"))
+saveRDS(beta, here(intermediate_data_path, "beta.rds"))
+saveRDS(frex, here(intermediate_data_path, "frex.rds"))
+
+
+```
+
+
+
+```{r}
+#| echo: FALSE 
 #| warning: FALSE
 #| message: FALSE
 
 gamma <- readRDS(here(intermediate_data_path, "gamma.rds"))
 beta <- readRDS(here(intermediate_data_path, "beta.rds"))
 
-
-
 ```
 
 
 :::{.panel-tabset}
 
-### Summary 
+### Prévalence moyenne des thématique 
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
 #| label: fig-topic-summary
-#| fig.cap: "Moyenne de la prévalence des topics par document (chaque topic est associé au 10 mots les plus probables)"
+#| fig.cap: "Moyenne de la prévalence des topics par document"
 #| fig.height: 10
 #| fig.width: 10
 
 gamma_mean <- gamma %>%
-  group_by(topic, topic_label) %>%
+  group_by(topic, topic_label_prob, topic_label_frex) %>%
   summarise(gamma = mean(gamma)) %>%
-  top_n(50, gamma) %>% 
   ungroup %>% 
   mutate(topic = reorder(topic, gamma))
   
@@ -1162,21 +1856,25 @@ gamma_mean %>%
   color = "black",
   size = 0.5) +
   geom_text(
-    aes(x = gamma, y = topic, label = topic_label),
-    hjust = -.01,
-    nudge_y = 0.0005,
-    size = 4
+    aes(
+      x = gamma, 
+      y = topic, 
+      label = topic_label_prob),
+      size = 4,
+      hjust = -.01,
+      nudge_y = 0.0005,
   ) +
   scale_x_continuous(
     expand = c(0, 0),
-    limits = c(0, max(gamma_mean$gamma) + 0.1),
+    limits = c(0, max(gamma_mean$gamma) + 0.2),
     labels = percent_format()
   ) +
   theme_light() +
   theme(plot.title = element_text(size = 8)) +
   labs(
     y = expression(gamma),
-    x = NULL
+    x = NULL,
+    caption = "Chaque thématique est associé au 10 mots les plus probables, de la distribution Beta"
   )
 
 
@@ -1185,18 +1883,19 @@ gamma_mean %>%
 ### Theta 
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
 #| label: tbl-gamma
-#| tbl-cap: "Top 10 des documents associés à chaque topic"
+#| tbl-cap: "Les 10 documents avec la prévalence la plus importante pour chaque topic"
 
 # Filtrer les 10 documents les plus associés à chaque topic
 gamma_top10 <- gamma %>%
   group_by(topic) %>% 
   slice_max(order_by = gamma, n = 10) %>%  
   ungroup() %>% 
-  select(topic, id, gamma, text) 
+  select(topic, id, gamma, text) %>% 
+  arrange(topic, desc(gamma))
 
 # Affichage avec DT
 gamma_top10 %>% 
@@ -1216,12 +1915,13 @@ gamma_top10 %>%
     ),
     filter = "top"
   )
+
 ```
 
 ### Beta
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
 #| label: tbl-beta
@@ -1255,23 +1955,141 @@ beta_top10 %>%
 
 :::
 
+## Corrélation entre thématiques  
+
+
+```{r}
+#| echo: TRUE  
+#| warning: false
+#| message: false 
+
+structured_topic_model <- readRDS(here(intermediate_data_path, "structured_topic_model.rds"))
+
+corr <- stm::topicCorr(structured_topic_model, cutoff = 0)
+
+# matric to table
+corr_table <- reshape2::melt(corr$cor) 
+
+```
+
+
+
+::: {.panel-tabset}
+
+### Réseau de corrélation 
+
+```{r}
+#| echo: TRUE 
+#| warning: false 
+#| message: false 
+#| fig-cap: "Réseaux des thématiques (spacialisation par Force Atlas 2)"
+
+label_topic <- labelTopics(structured_topic_model, n = 10)
+
+nodes <- label_topic %>% .[[1]] %>%
+  as_tibble() %>%
+  reframe(topic_label_prob = pmap_chr(., ~ paste(c(...), collapse = ", "))) %>%
+  mutate(source_id = row_number()) 
+
+edges <- corr_table %>% 
+  dplyr::filter(Var1 != Var2) %>% 
+  rename(source_id = Var1,
+         target_id = Var2,
+         weight = value) 
+
+graph <- tidygraph::tbl_graph(nodes = nodes, edges = edges, directed = FALSE)
+
+# if you want to normalize weigth to handle negative value 
+
+# graph_normalize <- graph %>% 
+#   activate(edges) %>% 
+#   mutate(weight = rescale(weight, to = c(0.01, 1)))
+
+
+# fa 2
+graph_layout <- vite::complete_forceatlas2(graph, first.iter = 50000, kgrav = 1)
+     
+
+#add leiden clusters 
+# graph_cluster <- networkflow::add_clusters(graph_layout,
+#                                            clustering_method = "leiden",
+#                                            objective_function = "modularity",
+#                                            resolution = 1)
+
+
+gg <- ggraph(graph_layout, 
+             "manual", 
+             x = x, 
+             y = y) +
+  geom_edge_arc0(aes(
+          # color = cluster_leiden,
+          width = weight), 
+          alpha = 0.1, strength = 0.2, show.legend = FALSE) +
+  scale_edge_width_continuous(range = c(0.1,0.3)) +
+  # scale_edge_colour_identity() +
+  geom_point(aes(x = x, y = y)) +
+  geom_label_repel_interactive(aes(x = x, 
+                                   y = y, 
+                                   # color = cluster_leiden,
+                                   label = source_id,
+                                   tooltip = topic_label_prob,
+                                   data_id = source_id)) +
+  scale_size_continuous(range = c(0.5,3)) +
+  # scale_fill_identity() +
+  labs(title = "Les noeuds sont les thématiques, les liens sont les coefficients de corrélation.") +
+  theme_void()
+
+girafe(ggobj = gg,
+       width_svg  = 8,
+       height_svg = 4.5)
+
+
+
+```
+
+### Données 
+
+```{r}
+#| echo: TRUE
+#| tbl-cap: corr_table
+#| label: "Table de corrélation"
+
+corr_table %>% 
+  DT::datatable(
+  extensions = 'Buttons',
+  options = list(
+    dom = 'Blfrtip',
+    buttons = c('excel', 'csv'),
+    pageLength = 5
+  )
+)
+
+```
+
+:::
+
 
 ## Meta-topics 
 
 ::: {.panel-tabset}
 
-### Table 
+### Données (à mettre à jour)
 
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
 #| label: tbl-meta-topic
 #| tbl-cap: "Métatopics"
 
 
-meta_topics <- xlsx::read.xlsx(here(intermediate_data_path, "evaluation_tm", "topics.xlsx"), sheetIndex = 2) %>% 
+
+#' `xlsx::write.xlsx(gamma_mean, here(clean_corpus_path, "metatopics.xlsx"))`
+
+
+
+meta_topics <- xlsx::read.xlsx(here(intermediate_data_path, "topics.xlsx"), sheetIndex = 2) %>% 
   select(topic, label, meta_topic)
 
 
@@ -1290,17 +2108,16 @@ DT::datatable(
 
 
 
-### Plot 
+### Graphique (à faire) 
 
 
 ```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| message: FALSE
 #| label: fig-meta-topic
 #| fig.cap: "Prevalence dans le temps par meta-topic"
-
-meta_topics <- xlsx::read.xlsx(here(intermediate_data_path, "evaluation_tm", "topics.xlsx"), sheetIndex = 2)
+#| eval: FALSE
 
 meta_gamma <- gamma %>%  
   left_join(meta_topics, by = c("topic" = "topic"))
@@ -1340,100 +2157,238 @@ meta_gamma_sum_year %>%
 
 ::: 
 
+
 # Regressions
 
-Le structured topic model permet d'inclure les covariables dans le modèle. Mais nous pouvons aussi estimer des régressions pour prédire la prévalence des topics en fonction des covariables. Ces deux analyses sont complémentaires: les covariables permettent d'améliorer l'estimation des prévalences des topics, tandis que les régressions permettent de comprendre comment les covariables influencent les prévalences des topics. Pour chaque thème $k$ et document $d$, nous cherchons à prédire la prévalence $\gamma_{d,k}$ en fonction des covariables choisies. Nous estimons le modèle suivant:
+Le structural topic model permet d’inclure des covariables dans l’estimation des topics pour en améliorer la qualité. Par ailleurs, il est possible de modéliser séparément la prévalence des topics en fonction de ces mêmes covariables via des régressions. Ces deux approches sont complémentaires : les covariables dans le STM optimisent les estimations, tandis que les régressions offrent une meilleure compréhension des relations entre les covariables et les topics.
 
-$$ \gamma_{d,k} = \beta_0 + \beta_1 * hasfemale_d + \beta_2 * varia_d + \beta_3 * year_d + \epsilon_{d,k} $$
-Où $has_female$ est une variable muette indiquant si le document a un auteur féminin (1) ou non (0), $varia_d $ est une variable muette indiquant si le document est un varia (1) ou non (0), et $year_d$ est l'année de publication du document. 
+Pour chaque thématique $k$ et document $d$, nous cherchons à prédire la prévalence $\theta_{d,k}$ en fonction des covariables choisies. Nous estimons le modèle suivant:
 
-Le package `stm` permet d'estimer cette régression en prenant en compte l'incertitude sur l'estimation de la prévalence. Pour chaque document $d$ et topic $k$, le modèle prédit une prévalence $\gamma_{d,k}$ et un intervalle de confiance. Plutôt que de prédire une valeur unique, le modèle prédit plusieurs valeurs possibles pour la prévalence en fonction de cette intervalle de confiance (le nombre est fixé à 25 par défaut). Cette fonctionnalité est intégrée dans la fonction `stm::estimateEffect` qui propose trois options pour estimer les effets: global, local et sans incertitude. Sans incertitude, la fonction correspond à une régression linaire classique (`stat::lm()`). L'incertitude locale est une estimation de l'incertitude de la prévalence des topics pour chaque document. L'incertitude globale approxime l'incertitude de la prévalence des topics pour l'ensemble des documents et permet un gain de temps de calcul. 
+$$ \theta_{d,k} = \beta_0 + \beta_1 * hasfemale_d + \beta_2 * isvaria_d + \beta_3 * year_d + \epsilon_{d,k} $$
+Où $hasfemale$ est une variable muette indiquant si le document a un auteur féminin (1) ou non (0), $isvaria_d $ est une variable muette indiquant si le document est un varia (1) ou non (0), et $year_d$ est l'année de publication du document. 
 
+## La transformation b-spline 
 
-Nous appliquons à l'année une fonction b-spline - `stm::s()`. La fonction b-spline est une fonction polynomiale qui permet de modéliser des effets non linéaires. 
+Dans un modèle linéaire, l'estimateur $\beta_3$ d'une variable temps comme l'année mesure l'effet marginal d'une année supplémentaire sur la prévalence espérée de la thématique. Cette linéarité ne permet pas d'identifier des effets non-linéaires, par exemple une prévalence importante durant les années 1990 et suivie d’une décroissance. Pour ce faire, nous appliquons une fonction b-spline à l’année pour capturer d’éventuels effets non linéaires Formellement, notre estimateur de la variable $year_d$ devient une combinaison linéaire de $n$ estimateurs et de fonctions polynomiale $B(x)$, aussi appelé dans ce contexte fonctions de base: 
 
-**expliquez bs spline**
-**interprétabilité des estimates s(year)** 
+$$\beta_3 * year_d = \sum_1^n \beta_1 \times B_{1}(year_d) + ... + \beta_{n}\times B_{n}(year_d)$$
+Cette transformation b-spline est réalisée sous `R` via la fonction `stm::s(df = 10)`, un _wrapper_ de la fonction `splines:bs()`. 
+
 
 ```{r}
-#| echo: FALSE
-#| eval: FALSE
+#| echo: TRUE 
+#| label: fig-b-spline
+#| fig.cap: "Les fonctions de base d'une transformation b-spline pour n = 10"
 
-library(tidyverse)
-splines = cbind(data.frame(year=1969:2020), stm::s(1969:2020, 10))
-splines = reshape2::melt(splines, id.var="year")
-ggplot(splines, aes(x=year, y=value, color=variable, group=variable)) + geom_line()
+# compute basis function 
 
+splines <-  cbind(tibble(year = 1969:2024), stm::s(1969:2024, df = 10))
+splines <-  reshape2::melt(splines, id.var = "year")
+
+ggplot(splines, aes(
+  x = year,
+  y = value,
+  color = variable,
+  group = variable
+)) + 
+  geom_line() + 
+  labs(x = "x",
+       y = unname(latex2exp::TeX("$B_n(x)$")),
+       color = "n")+
+  theme_light()
+```
+
+L'inconvénient d'un tel traitement est que les estimateurs $\beta_1 ... \beta_n$ ne sont pas interprétables. Chaque coefficient represente le poids d'une fonction polynomiale $B_n$ dans la prévalence totale. Plutôt que de se focaliser sur la table de regression, il est plus intéressant de calculer directement la prévalence espérée du modèle.
+
+
+@fig-spline montre le résultat d'une telle estimation pour un topic avec et sans le traitement `stm::s()`. Chaque point represente la prévalence espérée pour un point donnée dans l'intervalle $[1969:2024]$ (avec le reste des covariates avec une valeur 0 de référence). Si l'estimation sans traitement permet d'identifier l'effet linéaire d'une baisse dans la popularité de cette thématique, l'estimation non linéaire permet d'identifier une évolution beaucoup plus subtile de la prévalence de ce topic dont la popularité s'accroit dans les années 1980 avant de progressivement disparaitre. 
+
+```{r}
+#| echo: TRUE 
+#| warning: false 
+#| label: fig-spline 
+#| fig.cap: "Prévalence du topic 7 dans le temps avec et sans spline"
+#| fig.width: 10
+
+corpus_in_stm <- readRDS(here(intermediate_data_path, "corpus_in_stm.rds"))
+structured_topic_model <- readRDS(here(intermediate_data_path, "structured_topic_model.rds"))
+  
+
+vars <- corpus_in_stm$meta %>%
+  select(has_female, is_varia) %>%
+  colnames()
+
+formula_str <- paste("~", paste(vars, collapse = " + "), 
+                     "+ s(year)")
+
+# interaction date & gender
+# formula_str <- paste("~", paste(vars, collapse = " + "), 
+#                      "+ s(year)",
+#                      "+ s(year):has_female")
+
+formula_obj_spline <- as.formula(formula_str)
+
+vars <- corpus_in_stm$meta %>%
+  select(has_female, is_varia) %>%
+  colnames()
+
+formula_spline <- paste("~", paste(vars, collapse = " + "), 
+                     "+ s(year)") %>% as.formula
+
+formula_nospline <- paste("~", paste(vars, collapse = " + "), 
+                     "+ year") %>% as.formula
+
+# estimate effect with spline and without 
+
+estimate_effect_spline <- estimateEffect(formula_spline,
+                                  structured_topic_model,
+                                  metadata =  corpus_in_stm$meta,
+                                  documents = corpus_in_stm$documents,
+                                  uncertainty = "None",
+                                  nsims = 25)
+
+estimate_effect_nospline <- estimateEffect(formula_nospline,
+                                  structured_topic_model,
+                                  metadata =  corpus_in_stm$meta,
+                                  documents = corpus_in_stm$documents,
+                                  uncertainty = "None",
+                                  nsims = 25)
+
+
+# plot 
+
+gg_nospline <- tidystm::extract.estimateEffect(
+  estimate_effect_nospline,
+  "year",
+  method = "continuous",
+  topic = 7,
+  model = structured_topic_model,
+  labeltype = "prob",
+  npoints = length(1969:2024),
+  n = 5
+)  %>%
+  ggplot(aes(x = covariate.value)) +
+  geom_line(aes(y = estimate), color = "red") +
+  geom_line(aes(y = ci.lower), color = "red", linetype = "dashed") +
+  geom_line(aes(y = ci.upper), color = "red", linetype = "dashed") +
+  labs(y = "Expected topic prevalence") +
+  theme_light() 
+
+gg_spline <- tidystm::extract.estimateEffect(
+  estimate_effect_spline,
+  "year",
+  method = "continuous",
+  topic = 7,
+  model = structured_topic_model,
+  labeltype = "prob",
+  npoints = length(1969:2024),
+  n = 5
+) %>%
+  ggplot(aes(x = covariate.value)) +
+  geom_line(aes(y = estimate), color = "red") +
+  geom_line(aes(y = ci.lower), color = "red", linetype = "dashed") +
+  geom_line(aes(y = ci.upper), color = "red", linetype = "dashed") +
+  labs(y = "Expected topic prevalence") +
+  theme_light()
+
+  
+library(patchwork)
+
+gg_nospline + gg_spline
 
 
 ```
 
+## La prise en compte de l'incertitude du modèle de thématiques dans la régression 
 
-La régression a été estimée en utilisant la fonction `stm::estimateEffect` de la bibliothèque `stm`. Cette fonction peut être comprise comme une régression linaire classique (`stat::lm()`) avec une prise en compte de l'incertitude sur l'estimation de la prévalence des topics. La fonction `stm::estimateEffect` prend en compte cette incertitude. 
+Le package `stm` propose également de prendre en compte l'incertitude sur l'estimation de la prévalence dans les regressions des prévalences. Dans la mesure où la probabilité $\theta_{d,k}$ - la prévalence dans un document $d$ pour une thématique $k$ est une estimation de la vrai probabilité, il est possible de simuler différent $\theta_{d,k}$ à partir de la matrice des covariances des estimations.^[En réalité, la prévalence est simulée à partir d'$\eta$, la prévalence non-normalisée, et sa matrice de covariances. La prévalence $\theta$ est une normalisation sur l'intervalle $[0,1]$ d'une distribution $\eta \sim \mathcal{N} (X\beta, \Sigma)$, normalisation effectuée via une fonction softmax $\theta = softmax(\eta)$.] Le nombre de prévalences simulées (et donc de regressions) par thématique est fixé à 25 par défaut. Nous avons suivi ce paramètrage. Cette fonctionnalité est intégrée dans la fonction `stm::estimateEffect`. Pour chaque $K$ thématiques, 25 regressions estiment la prévalence par document. 
+
+```{r}
+#| echo: TRUE
+#| eval: FALSE 
+
+# data 
+structured_topic_model <- readRDS(here::here(intermediate_data_path, "structured_topic_model.rds"))
+corpus_in_stm <- readRDS(here::here(intermediate_data_path, "corpus_in_stm.rds"))
+
+# create covariates and check level 
+metadata <- corpus_in_stm$meta %>% as_tibble %>% 
+  mutate(year = as.numeric(year),
+         has_female = as.factor(has_female),
+         is_varia = as.factor(is_varia),
+         has_female = relevel(has_female, ref = "0"),
+         is_varia = relevel(is_varia, ref = "0")
+  )
 
 
-Les résultats sont présentés dans le tableau @tbl-regression. 
+# check level factor variable
+# levels(metadata$has_female)
+# levels(metadata$is_varia)
+
+# create regression formula 
+
+vars <- corpus_in_stm$meta %>%
+  select(has_female, is_varia) %>%
+  colnames()
+
+formula_str <- paste("~", paste(vars, collapse = " + "), 
+                     "+ s(year)")
+
+# interaction date & gender
+# formula_str <- paste("~", paste(vars, collapse = " + "), 
+#                      "+ s(year)",
+#                      "+ s(year):has_female")
+
+formula_obj <- as.formula(formula_str)
+
+uncertainty <- c("None", "Local", "Global")
+
+for (i in uncertainty) {
+  estimate_effect <- estimateEffect(formula_obj,
+                                    structured_topic_model,
+                                    metadata = metadata,
+                                    documents = corpus_in_stm$documents,
+                                    uncertainty = i,
+                                    nsims = 25)
+  
+  saveRDS(estimate_effect, here::here(intermediate_data_path, paste0("estimate_effect_", i, ".rds")))
+  
+  message(paste0("Estimate effect for ", i, " uncertainty saved"))
+}
+
+
+# estimate with interaction (later in the appendix) 
+
+
+# interaction date & gender
+formula_str <- paste("~", paste(vars, collapse = " + "),
+                     "+ s(year)",
+                     "+ s(year):has_female")
+
+formula_obj <- as.formula(formula_str)
+
+estimate_effect <- estimateEffect(formula_obj,
+                                  structured_topic_model,
+                                  metadata = metadata,
+                                  documents = corpus_in_stm$documents,
+                                  uncertainty = "Local",
+                                  nsims = 25)
+
+saveRDS(estimate_effect, here::here(intermediate_data_path, "estimate_effect_Local_interaction.rds"))
+```
+
+@tbl-regression_none donne les résultats de l'estimation sans prise en compte de l'incertitude (prédiction de la prévalence $\theta$). @tbl-regression_local donne les résultats avec la prise en compte de l'incertitude (prédiction de $\theta$ simulée). Dans le dernier cas, un estimateur est une moyenne des 25 estimateurs simulés.  
+
 
 ::: {.panel-tabset}
 
-### Table with global uncertainty 
+### Summary (sans incertitude)
 
 ```{r}
-#| echo: FALSE
-#| warning: FALSE
-#| label: tbl-regression
-#| fig.cap: "Régression de la prévalence des topics par le genre"
-
-estimate_effect_global <- readRDS(here::here(intermediate_data_path, "estimate_effect_Global.rds"))
-
-tidy(estimate_effect_global) %>% 
-    DT::datatable(
-    rownames = FALSE,
-    extensions = 'Buttons',
-    options = list(
-      dom = 'Blfrtip',
-      buttons = c('excel', 'csv'),
-      pageLength = 13
-    )
-  )
-
-
-```
-
-
-### Table with local uncertainty
-
-
-```{r}
-#| echo: FALSE
-#| warning: FALSE
-#| label: tbl-regression_local
-#| fig.cap: "Régression de la prévalence des topics par le genre"
-
-estimate_effect_local <- readRDS(here::here(intermediate_data_path, "estimate_effect_Local.rds"))
-
-tidy(estimate_effect_local) %>% 
-    DT::datatable(
-    rownames = FALSE,
-    extensions = 'Buttons',
-    options = list(
-      dom = 'Blfrtip',
-      buttons = c('excel', 'csv'),
-      pageLength = 13
-    )
-  )
-
-
-```
-
-
-### Table with no uncertainty
-
-```{r}
-#| echo: FALSE
+#| echo: TRUE 
 #| warning: FALSE
 #| label: tbl-regression_none 
-#| fig.cap: "Régression de la prévalence des topics par le genre"
+#| fig.cap: "Régression de la prévalence"
 
 estimate_effect_none <- readRDS(here::here(intermediate_data_path, "estimate_effect_None.rds"))
 
@@ -1451,97 +2406,322 @@ tidy(estimate_effect_none) %>%
 
 ```
 
+
+### Summary (avec incertitude)
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| label: tbl-regression_local
+#| fig.cap: "Régression de la prévalence (avec incertitude)"
+
+estimate_effect_local <- readRDS(here::here(intermediate_data_path, "estimate_effect_Local.rds"))
+
+tidy(estimate_effect_local) %>% 
+    DT::datatable(
+    rownames = FALSE,
+    extensions = 'Buttons',
+    options = list(
+      dom = 'Blfrtip',
+      buttons = c('excel', 'csv'),
+      pageLength = 13
+    )
+  )
+
+
+```
 ::: 
 
-## Gender 
 
-<!-- ::: {.panel-tabset} -->
+## Effet de l'année de publication sur la prévalence espérée 
 
-<!-- ### Table 1  -->
+```{r}
+#| echo: TRUE 
 
-<!-- ```{r} -->
-<!-- #| echo: FALSE -->
-<!-- #| warning: FALSE -->
-<!-- #| label: tbl-regression-genre  -->
-<!-- #| fig.cap: "Régression de la prévalence des topics par le genre" -->
+estimate_effect <- readRDS(here::here(intermediate_data_path, "estimate_effect_Global.rds"))
 
+label_topic <- labelTopics(structured_topic_model, n = 10)
 
-<!-- label_topic <- labelTopics(structured_topic_model, n = 10)  -->
+top_terms_prob <- label_topic %>% .[[1]] %>%
+  as_tibble() %>%
+  reframe(topic_label_prob = pmap_chr(., ~ paste(c(...), collapse = ", "))) %>%
+  mutate(topic = row_number())
 
-<!-- top_terms <- label_topic %>% .[[1]] %>%  -->
-<!--   as_tibble() %>%  -->
-<!--   reframe(topic_label = pmap_chr(., ~ paste(c(...), collapse = ", "))) %>%  -->
-<!--   mutate(topic = row_number())  -->
+ee_date <- tidystm::extract.estimateEffect(
+  estimate_effect,
+  "year",
+  structured_topic_model,
+  method = "continuous"
+  ) %>%
+  left_join(top_terms_prob, by = "topic")
 
-
-<!-- ee <- tidystm::extract.estimateEffect( -->
-<!--   estimate_effect, -->
-<!--   "has_female", -->
-<!--   cov.value1 = "1", -->
-<!--   cov.value2 = "0", -->
-<!--   structured_topic_model) %>%  -->
-<!--   left_join(top_terms, by = "topic") -->
-
-<!-- ee %>%  -->
-<!--   select(topic, estimate, std.error, ci.lower, ci.upper, topic_label) %>%  -->
-<!--   DT::datatable( -->
-<!--     rownames = FALSE, -->
-<!--     extensions = 'Buttons', -->
-<!--     options = list( -->
-<!--       dom = 'Blfrtip', -->
-<!--       buttons = c('excel', 'csv'), -->
-<!--       pageLength = 10 -->
-<!--     ) -->
-<!--   ) -->
-<!-- ``` -->
-
-<!-- ### Plot  -->
-
-<!-- ```{r} -->
-<!-- #| echo: FALSE -->
-<!-- #| warning: FALSE -->
-<!-- #| message: FALSE -->
-<!-- #| label: fig-regression-genre -->
-<!-- #| fig.cap: "Différence de prévalence des topics entre les genres" -->
-<!-- #| fig.height: 10 -->
-<!-- #| fig.width: 10 -->
-
-<!-- ee <- tidystm::extract.estimateEffect( -->
-<!--   estimate_effect, -->
-<!--   "has_female", -->
-<!--   structured_topic_model, -->
-<!--   method = "difference", -->
-<!--   cov.value1 = "1", -->
-<!--   cov.value2 = "0") %>%  -->
-<!--   left_join(top_terms, by = "topic") -->
-
-<!-- ee_max <- ee %>% -->
-<!--   filter(estimate > 0) %>% -->
-<!--   mutate(significance = ifelse(estimate - std.error > 0, "Positive", "Not Significant")) -->
-
-<!-- ee_min <- ee %>% -->
-<!--   filter(estimate < 0) %>% -->
-<!--   mutate(significance = ifelse(estimate + std.error < 0, "Negative", "Not Significant")) -->
-
-<!-- # Combine and plot -->
-<!-- bind_rows(ee_max, ee_min) %>% -->
-<!--   mutate(topic = reorder(topic, estimate)) %>% -->
-<!--   ggplot(aes(x = topic, y = estimate, label = paste(topic, "-", topic_label), fill = significance)) + -->
-<!--   geom_col(aes(fill = significance)) + -->
-<!--   geom_text(size = 2.5, -->
-<!--             position = position_stack(vjust = .5)) + -->
-<!--   scale_fill_manual(name = "Significance", -->
-<!--                     values = c("Negative" = "#FFFFB3", "Positive" = "#8DD3C7", "Not Significant" = "lightgrey")) + -->
-<!--   coord_flip() + -->
-<!--   ggthemes::theme_hc() + -->
-<!--   theme(plot.title = element_text(size = 20)) + -->
-<!--   labs( -->
-<!--     x = NULL, -->
-<!--     y = "Difference in estimate of prevalence", -->
-<!--   ) -->
-
-<!-- ``` -->
+topics <- 1:50
+```
 
 
-<!-- ::: -->
-<!-- :::  -->
+::: {.panel-tabset}
+
+```{r}
+#| results: 'asis'
+
+for (selected_topic in topics) {
+  # Filter data for the topic
+  topic_per_year <- ee_date %>%
+    filter(topic == selected_topic)
+  
+  # Generate the plot
+  gg <- topic_per_year %>%
+    ggplot(aes(
+      x = covariate.value,
+      y = estimate,
+      ymin = ci.lower,
+      ymax = ci.upper
+    )) +
+    geom_ribbon(alpha = .5, show.legend = FALSE) +
+    geom_line() +
+    geom_hline(yintercept = 0, linetype = "dashed") +
+    labs(title = paste("Words:", unique(topic_per_year$topic_label)), 
+         subtitle = "Intervalle à 95%",
+         x = "") +
+    theme_minimal() +
+    theme(strip.text = element_text(size = 3))
+  
+  # Print the graph and a section title
+  cat(glue::glue("\n\n### Topic {selected_topic}\n\n"))
+  print(gg)
+  cat("\n\n")
+}
+```
+
+::: 
+
+
+## Effet de _hasfemale_ et _isvaria_
+
+::: {.panel-tabset}
+
+### Table de régression 
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+
+estimate_effect <- readRDS(here::here(intermediate_data_path, "estimate_effect_Local.rds"))
+
+summary <- summary(estimate_effect)
+
+summary_tibble <- summary$tables %>% 
+  purrr::imap_dfr(~ {
+    tibble(
+      topic = .y,  # Extract topic number
+      term = rownames(.x),  # Covariate names
+      estimate = .x[, 1],  # Coefficients
+      std_error = .x[, 2],  # Standard errors
+      t_value = .x[, 3],  # Confidence interval lower bound
+      p_value = .x[, 4]   # Confidence interval upper bound
+    )
+  })
+
+summary_tibble %>% 
+    DT::datatable(
+    rownames = FALSE,
+    extensions = 'Buttons',
+    options = list(
+      dom = 'Blfrtip',
+      buttons = c('excel', 'csv'),
+      pageLength = 13
+    )
+  )
+
+
+```
+
+### Visualisation des estimateurs de `has_female`
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| fig.cap: "Estimate effect of having a women in the author list on topic prevalence"
+#| label: fig-gender
+#| fig.width: 10
+#| fig.height: 10
+
+
+has_female_significant <- summary_tibble %>% 
+  filter(term == "has_female1")
+
+has_female_significant %>%
+  left_join(top_terms_prob, by = "topic") %>%
+  mutate(
+    topic = reorder(topic, estimate),
+    effect = ifelse(estimate > 0, "Positive", "Negative"),
+    effect = ifelse(p_value > .10, "Not significant (90%)", effect)
+  ) %>%
+  ggplot(aes(
+    x = topic,
+    y = estimate,
+    label = paste(topic, "-", topic_label_prob),
+    fill = effect
+  )) +
+  geom_col() +
+  geom_text(size = 2.5, position = position_stack(vjust = .5)) +
+  scale_fill_manual(
+    name = "Effect",
+    values = c(
+      "Negative" = "#FFFFB3",
+      "Positive" = "#8DD3C7",
+      "Not significant (90%)" = "lightgrey"
+    )
+  ) +
+  coord_flip() +
+  ggthemes::theme_hc() +
+  theme(plot.title = element_text(size = 15)) +
+  labs(x = NULL, y = "Estimate")
+  
+
+```
+
+### Visualisation des estimateurs de `is_varia`
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| fig.cap: "Estimate effect of document being varia on topic prevalence"
+#| label: fig-varia
+#| fig-width: 10
+#| fig-height: 10
+
+varia_significant <- summary_tibble %>% 
+  filter(term == "is_varia1")
+
+varia_significant %>%
+  left_join(top_terms_prob, by = "topic") %>%
+  mutate(
+    topic = reorder(topic, estimate),
+    effect = ifelse(estimate > 0, "Positive", "Negative"),
+    effect = ifelse(p_value > .10, "Not significant (90%)", effect)
+  ) %>%
+  ggplot(aes(
+    x = topic,
+    y = estimate,
+    label = paste(topic, "-", topic_label_prob),
+    fill = effect
+  )) +
+  geom_col() +
+  geom_text(size = 2.5, position = position_stack(vjust = .5)) +
+  scale_fill_manual(
+    name = "Effect",
+    values = c("Negative" = "#1B9E77", "Positive" = "#D95F02", "Not significant (90%)" = "grey")
+
+  ) +
+  coord_flip() +
+  ggthemes::theme_hc() +
+  theme(plot.title = element_text(size = 15)) +
+  labs(x = NULL, y = "Estimate")
+  
+
+```
+
+::: 
+
+
+## Interaction entre hasfemale et year
+
+Modèle avec une interaction entre has_female et year.
+
+$$ \theta_{d,k} = \beta_0 + \beta_1 * hasfemale_d + \beta_2 * isvaria_d + \beta_3 * year_d + \beta_4*hasfemale_d*year_d + \epsilon_{d,k} $$
+
+### Table with interactions (local uncertainty)
+
+```{r}
+#| echo: TRUE 
+#| warning: FALSE
+#| label: tbl-regression_interaction 
+#| fig.cap: "Régression de la prévalence avec interaction"
+
+estimate_effect_interaction <- readRDS(here::here(intermediate_data_path, "estimate_effect_Local_interaction.rds"))
+
+tidy(estimate_effect_interaction) %>% 
+    DT::datatable(
+    rownames = FALSE,
+    extensions = 'Buttons',
+    options = list(
+      dom = 'Blfrtip',
+      buttons = c('excel', 'csv'),
+      pageLength = 23
+    )
+  )
+
+```
+
+## Evolution de la prévalence espérée 
+
+::: {.panel-tabset}
+
+```{r}
+#| echo: TRUE 
+
+label_topic <- labelTopics(structured_topic_model, n = 10)
+
+top_terms_prob <- label_topic %>% .[[1]] %>%
+  as_tibble() %>%
+  reframe(topic_label_prob = pmap_chr(., ~ paste(c(...), collapse = ", "))) %>%
+  mutate(topic = row_number())
+
+ee_date <- tidystm::extract.estimateEffect(
+  estimate_effect_interaction,
+  "year",
+  structured_topic_model,
+  method = "continuous",
+  moderator = "has_female",
+  moderator.value = c("1", "0")
+  ) %>%
+  left_join(top_terms_prob, by = "topic")
+
+topics <- 1:50
+```
+
+
+```{r}
+#| results: 'asis'
+
+
+for (selected_topic in topics) {
+  # Filter data for the topic
+  topic_per_year <- ee_date %>%
+    filter(topic == selected_topic)
+  
+  # Generate the plot
+  gg <- topic_per_year %>%
+    ggplot(aes(
+      x = covariate.value,
+      y = estimate,
+      ymin = ci.lower,
+      ymax = ci.upper,
+      color = moderator.value,
+      fill = moderator.value
+    )) +
+    geom_ribbon(alpha = .5, show.legend = FALSE) +
+    geom_line() +
+    geom_hline(yintercept = 0, linetype = "dashed") +
+    labs(
+         title = paste("Words:", unique(topic_per_year$topic_label)), 
+         subtitle = "Intervalle à 95%",
+         # Ensure topic_label is unique
+         color = "has_gender",
+         x = "") +
+    theme_minimal() +
+    theme(strip.text = element_text(size = 3))
+  
+  # Print the graph and a section title
+  cat(glue::glue("\n\n### Topic {selected_topic}\n\n"))
+  print(gg)
+  cat("\n\n")
+}
+
+``` 
+
+:::
+
+:::
+::: 

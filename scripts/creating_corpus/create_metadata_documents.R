@@ -25,8 +25,8 @@ metadata_clean <- metadata %>%
     .default = "numéro spécial"
   )) %>%
   mutate(titre_numero_special = ifelse(type == "numéro spécial", NA., NA),
-         is_afse = ifelse(Mélange == "Afse", 1, 0),
-         is_afse = ifelse(is.na(is_afse), 0, 1)) %>%
+         is_afse = ifelse(Mélange == "Afse", 1, 0),  
+         is_afse = ifelse(is.na(is_afse), 0, 1)) %>% 
   rename(jel = Codes.JEL..à.partir.de.1995.,
          institution = Appartenance.des.auteurs..à.partir.de.1995.) %>%
   select(-starts_with("NA")) %>%
