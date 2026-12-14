@@ -47,7 +47,7 @@ pacman::p_load(
 
 # paths
 
-project_path <- "C:/cloud/research/revue_economique"
+project_path <- here::here()
 data_path <- "C:/cloud/data/revue_economique_project"
 
 

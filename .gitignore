@@ -1,0 +1,18 @@
+# Quarto output
+_freeze/
+/.quarto/
+*.html
+figures/
+**/*.quarto_ipynb
+
+# R session artifacts
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+
+.claude/

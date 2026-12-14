@@ -30,7 +30,7 @@ print(p)
 # ggsave(
 #  plot = p_color,
 #  filename = "figure_1_documents_distribution_color.png",
-#  path = here::here("revue_economique", "figures"),
+#  path = here::here("figures"),
 #  width = 9,
 #  height = 6
 # )
